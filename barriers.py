@@ -1,26 +1,48 @@
+from collections.abc import Callable
+from typing import Any
+
 import numpy as np
+import numpy.typing as npt
 import sympy
+
+from kinematics import Vector
 
 COORDINATES = ("x", "y")
 
+# A region of the environment, and the whole environment keyed by name. Both
+# come straight out of the setup file, so they stay plain dictionaries.
+Region = dict[str, Any]
+Environment = dict[str, Any]
 
-def strip(region, symbols):
+Symbols = tuple[sympy.Symbol, ...]
+
+# A barrier is a pair of closures over the environment: the value and its
+# gradient, each asked about a position. Built once at load, called every step.
+Barrier = tuple[Callable[[Vector], float], Callable[[Vector], Vector]]
+
+
+def strip(region: Region, symbols: Symbols) -> sympy.Expr:
     # A band of the given width centred on "center" along "axis". The paper's
     # water: h = (p_axis - c)^2 - (l_R/2)^2, positive outside the band.
     axis = symbols[COORDINATES.index(region.get("axis", "x"))]
     return (axis - region["center"]) ** 2 - (region["width"] / 2) ** 2
 
 
-def disc(region, symbols):
+def disc(region: Region, symbols: Symbols) -> sympy.Expr:
     # A circle of the given radius about "center". Positive outside it.
     squared = sum((s - c) ** 2 for s, c in zip(symbols, region["center"]))
     return squared - region["radius"] ** 2
 
 
-SHAPES = {"strip": strip, "disc": disc}
+SHAPES: dict[str, Callable[[Region, Symbols], sympy.Expr]] = {
+    "strip": strip,
+    "disc": disc,
+}
 
 
-def region_expression(name, environment, symbols):
+def region_expression(
+    name: str, environment: Environment, symbols: Symbols
+) -> sympy.Expr:
     if name not in environment:
         raise ValueError(f"unknown region {name!r}, expected one of {sorted(environment)}")
     region = environment[name]
@@ -30,7 +52,7 @@ def region_expression(name, environment, symbols):
     return SHAPES[shape](region, symbols)
 
 
-def make_barrier(unsafe_in, environment):
+def make_barrier(unsafe_in: list[str], environment: Environment) -> Barrier:
     # An agent's barrier is built from the regions it cannot enter. Each region
     # contributes an expression that is positive outside it, and the agent is
     # safe only outside every one of them, so the barrier is their minimum.
@@ -51,7 +73,7 @@ def make_barrier(unsafe_in, environment):
             )
         )
 
-    def h(position):
+    def h(position: Vector) -> float:
         # No regions means safe everywhere: the paper's identity CBF, h = 0.
         # Zero and not one, because safety is non-negativity, not positivity,
         # and zero is the identity element for addition.
@@ -59,7 +81,7 @@ def make_barrier(unsafe_in, environment):
             return 0.0
         return min(float(value(*position)) for value, _ in regions)
 
-    def grad_h(position):
+    def grad_h(position: Vector) -> Vector:
         if not regions:
             return np.zeros(len(COORDINATES))
         values = [float(value(*position)) for value, _ in regions]
@@ -69,7 +91,12 @@ def make_barrier(unsafe_in, environment):
     return h, grad_h
 
 
-def gradient_error(h, grad_h, position, eps=1e-6):
+def gradient_error(
+    h: Callable[[Vector], float],
+    grad_h: Callable[[Vector], Vector],
+    position: npt.ArrayLike,
+    eps: float = 1e-6,
+) -> float:
     # Central difference against the symbolic gradient. The derivative itself
     # is exact; this checks that lambdify did what it looks like it did.
     position = np.asarray(position, dtype=float)
@@ -89,7 +116,10 @@ if __name__ == "__main__":
     with open(setup_file, "r") as f:
         setup_data = json.load(f)
 
-    probes = [[-5.0, 0.0], [-2.0, 0.0], [0.0, 0.0], [2.0, 0.0], [3.0, 1.0]]
+    probes = [
+        np.array(p)
+        for p in ([-5.0, 0.0], [-2.0, 0.0], [0.0, 0.0], [2.0, 0.0], [3.0, 1.0])
+    ]
     for name in setup_data["agents"]:
         unsafe_in = setup_data[name]["unsafe_in"]
         h, grad_h = make_barrier(unsafe_in, setup_data["environment"])

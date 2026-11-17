@@ -1,14 +1,19 @@
 import sys
 
+from collections.abc import Callable
+
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
 from matplotlib.patches import Circle
 import numpy as np
 
+from barriers import Environment, Region
 from run_simulation import DEFAULT_SETUP, filtered_velocity
 from setup import initialize_simulation
 
 
-def draw_region(ax, region):
+def draw_region(ax: Axes, region: Region) -> None:
     # Drawn from the same shape the barrier is built from, so the picture and
     # the constraint cannot drift apart.
     color = region.get("color", "tab:blue")
@@ -30,14 +35,16 @@ def draw_region(ax, region):
         )
 
 
-def draw_environment(ax, environment):
+def draw_environment(ax: Axes, environment: Environment) -> None:
     # Anything in the environment carrying a shape is a region worth drawing.
     for region in environment.values():
         if isinstance(region, dict) and "shape" in region:
             draw_region(ax, region)
 
 
-def make_scene(setup_file):
+def make_scene(
+    setup_file: str,
+) -> tuple[Figure, Callable[[], None], int, float]:
     # One run, drawn into a figure, plus the function that advances it by a
     # frame. Returned rather than displayed, so watching it and recording it
     # are the same simulation and the same picture.
@@ -58,9 +65,10 @@ def make_scene(setup_file):
         ax_h = None
 
     draw_environment(ax, setup_data["environment"])
-    corners = [agent.position for agent in agents]
-    corners += [agent.goal_position for agent in agents]
-    corners = np.array(corners)
+    corners = np.array(
+        [agent.position for agent in agents]
+        + [agent.goal_position for agent in agents]
+    )
     ax.set_xlim(corners[:, 0].min() - 1, corners[:, 0].max() + 1)
     ax.set_ylim(corners[:, 1].min() - 1, corners[:, 1].max() + 1)
     ax.set_aspect("equal")
@@ -101,7 +109,7 @@ def make_scene(setup_file):
 
     times = [0.0]
 
-    def update():
+    def update() -> None:
         for _ in range(steps_per_frame):
             for agent in agents:
                 velocity, _ = filtered_velocity(agent, gain, gamma)
@@ -123,7 +131,7 @@ def make_scene(setup_file):
     return fig, update, frames, steps_per_frame * dt
 
 
-def animate(setup_file):
+def animate(setup_file: str) -> None:
     # Watch it live. The scene does the work; this only paces it.
     fig, update, frames, frame_time = make_scene(setup_file)
     for _ in range(frames):

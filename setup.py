@@ -1,16 +1,22 @@
 import json
+from typing import Any
 
 from agent import Agent
 from barriers import make_barrier
 
+# The parsed setup file, handed around whole: run parameters, agents, modes,
+# transitions and environment all live in it, so nothing downstream needs a
+# default of its own. It stays a plain dictionary because it is plain JSON.
+Setup = dict[str, Any]
 
-def read_setup_file(setup_file):
+
+def read_setup_file(setup_file: str) -> Setup:
     with open(setup_file, "r") as f:
         setup_data = json.load(f)
     return setup_data
 
 
-def load_agents(setup_data):
+def load_agents(setup_data: Setup) -> list[Agent]:
     environment = setup_data["environment"]
     agents = []
     for name in setup_data["agents"]:
@@ -29,7 +35,7 @@ def load_agents(setup_data):
     return agents
 
 
-def initialize_simulation(setup_file):
+def initialize_simulation(setup_file: str) -> tuple[list[Agent], Setup]:
     # The whole setup file is handed back, not just the agents: the run
     # parameters, the environment and the title all live in it, so nothing
     # downstream needs a default of its own.

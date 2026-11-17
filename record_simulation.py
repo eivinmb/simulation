@@ -15,13 +15,15 @@ from setup import read_setup_file  # noqa: E402
 from visualization import make_scene  # noqa: E402
 
 
-def video_name(title):
+def video_name(title: str) -> str:
     # The title names the run, so it names the file.
     slug = re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")
     return f"{slug or 'simulation'}.mp4"
 
 
-def record(setup_file, output_file=None):
+def record(
+    setup_file: str, output_file: str | None = None
+) -> tuple[str, float]:
     setup_data = read_setup_file(setup_file)
     if output_file is None:
         output_file = os.path.join(
@@ -33,8 +35,13 @@ def record(setup_file, output_file=None):
     # One frame per frame_time seconds of simulated time, so the video plays
     # back at real speed. Taking fps from the config instead would be a little
     # off, since steps_per_frame has to be a whole number of steps.
+    # The fps is deliberately fractional -- steps_per_frame is a whole number
+    # of steps, so the frame time rarely divides a second evenly, and rounding
+    # here would stretch the playback. ffmpeg takes the fraction; only the
+    # type stub insists on an integer.
     writer = FFMpegWriter(
-        fps=1.0 / frame_time, metadata={"title": setup_data["title"]}
+        fps=1.0 / frame_time,  # type: ignore[arg-type]
+        metadata={"title": setup_data["title"]},
     )
     with writer.saving(fig, output_file, dpi=120):
         writer.grab_frame()

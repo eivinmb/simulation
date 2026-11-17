@@ -2,13 +2,15 @@ import sys
 
 import numpy as np
 
+from agent import Agent
+from kinematics import Matrix, Vector
 from qp import qp
-from setup import initialize_simulation
+from setup import Setup, initialize_simulation
 
 DEFAULT_SETUP = "egersted_paperet/egersted.json"
 
 
-def nominal_velocity(agent, gain):
+def nominal_velocity(agent: Agent, gain: float) -> Vector:
     # Proportional pull towards the goal, saturated at the agent's speed limit.
     error = agent.goal_position - agent.position
     velocity = gain * error
@@ -18,7 +20,9 @@ def nominal_velocity(agent, gain):
     return velocity
 
 
-def filtered_velocity(agent, gain, gamma):
+def filtered_velocity(
+    agent: Agent, gain: float, gamma: float
+) -> tuple[Vector, bool]:
     # The nominal controller wants the goal and ignores safety. The QP hands
     # back the closest input that keeps h from falling faster than allowed.
     return qp(
@@ -30,7 +34,9 @@ def filtered_velocity(agent, gain, gamma):
     )
 
 
-def run(setup_file):
+def run(
+    setup_file: str,
+) -> tuple[Vector, dict[str, Matrix], dict[str, int], Setup]:
     agents, setup_data = initialize_simulation(setup_file)
     simulation = setup_data["simulation"]
     dt = simulation["dt"]

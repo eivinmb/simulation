@@ -1,7 +1,15 @@
 import numpy as np
 
+from kinematics import Vector
 
-def qp(u_hat, h, grad_h, gamma, max_speed):
+
+def qp(
+    u_hat: Vector,
+    h: float,
+    grad_h: Vector,
+    gamma: float,
+    max_speed: float,
+) -> tuple[Vector, bool]:
     # Return the admissible input closest to the nominal one, and whether an
     # admissible input exists at all.
     #
@@ -18,8 +26,8 @@ def qp(u_hat, h, grad_h, gamma, max_speed):
     a = grad_h
     b = -gamma * h
 
-    def reached(lam):
-        return a @ np.clip(u_hat + lam * a, -max_speed, max_speed)
+    def reached(lam: float) -> float:
+        return float(a @ np.clip(u_hat + lam * a, -max_speed, max_speed))
 
     # Saturating every component in the direction that helps is the most the
     # constraint can ever be pushed. If that is not enough, nothing is, and
