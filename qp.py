@@ -7,12 +7,12 @@ def qp(
     u_hat: Vector,
     a: Vector,
     b: float,
-    max_speed: float,
+    max_speed: float | Vector,
 ) -> tuple[Vector, bool]:
     # Return the admissible input closest to the nominal one, and whether an
     # admissible input exists at all.
     #
-    #   min ||u - u_hat||^2   s.t.   a . u >= b,   ||u||_inf <= ubar
+    #   min ||u - u_hat||^2   s.t.   a . u >= b,   |u_i| <= ubar_i
     #
     # The row arrives already formed, because there is more than one way to
     # form it. With a single integrator it is grad(h) . u >= -gamma * h. With a
@@ -20,6 +20,12 @@ def qp(
     # comes from the second-order condition instead. Either way it is a single
     # half-space, and intersected with the box it is no longer a plain
     # projection, but it is still exact without a solver.
+    #
+    # Nothing here cares how long u is. A barrier shared by two agents puts
+    # their inputs side by side in one vector and spans the row across both;
+    # that is still one row, so it is still one multiplier. max_speed may then
+    # be a vector of per-agent limits, which is why the box is written with
+    # elementwise operations throughout.
     #
     # The KKT conditions give u_i = clamp(u_hat_i + lam * a_i) for a multiplier
     # lam >= 0, so the whole problem is one scalar unknown. And since every
@@ -32,7 +38,7 @@ def qp(
     # constraint can ever be pushed. If that is not enough, nothing is, and
     # there is no safe action at all. This is also what catches grad_h = 0,
     # where the row loses all contact with the input.
-    if max_speed * np.abs(a).sum() < b:
+    if np.sum(np.abs(a) * max_speed) < b:
         return np.clip(u_hat, -max_speed, max_speed), False
 
     if reached(0.0) >= b:

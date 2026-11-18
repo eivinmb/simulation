@@ -75,6 +75,9 @@ class Agent:
     def h_at(self, position: Vector) -> float:
         return self._h(position)
 
+    def grad_h_at(self, position: Vector) -> Vector:
+        return self._grad_h(position)
+
     def grad_h(self) -> Vector:
         return self._grad_h(self.position)
 
