@@ -149,22 +149,24 @@ def step_all(
         ]
     )
     limits = np.concatenate([np.full(BLOCK, a.max_speed) for a in agents])
-    rows = [
-        composite_row(
-            a, agents, order, mode_spec, tuning_for(simulation, a.model)
-        )
-        for a in agents
-    ]
+    rows = []
+    if simulation.get("enforce_safety", True):
+        rows = [
+            composite_row(
+                a, agents, order, mode_spec, tuning_for(simulation, a.model)
+            )
+            for a in agents
+        ]
 
-    # A row with no gradient reaches no input at all, so when it is satisfied
-    # it constrains nothing and is dropped. That is the identity CBF h = 0: it
-    # is in the formalism precisely so that it can disappear.
-    rows = [row for row in rows if np.any(row[0]) or row[1] > 0.0]
-    if len(rows) > 1:
-        raise NotImplementedError(
-            f"{len(rows)} active rows, and the exact QP solves one. "
-            "A second coupled row is where a real solver has to come in."
-        )
+        # A row with no gradient reaches no input at all, so when it is
+        # satisfied it constrains nothing and is dropped. That is the identity
+        # CBF h = 0: it is in the formalism precisely so that it can disappear.
+        rows = [row for row in rows if np.any(row[0]) or row[1] > 0.0]
+        if len(rows) > 1:
+            raise NotImplementedError(
+                f"{len(rows)} active rows, and the exact QP solves one. "
+                "A second coupled row is where a real solver has to come in."
+            )
 
     if rows:
         velocity, feasible = qp(nominal, rows[0][0], rows[0][1], limits)
