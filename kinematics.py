@@ -8,20 +8,40 @@ Vector = npt.NDArray[np.float64]
 Matrix = npt.NDArray[np.float64]
 
 
-def linear_kinematics_update(
-    position: Vector, velocity: Vector, dt: float
-) -> Vector:
-    new_position = position + velocity * dt
-    return new_position
+BLOCK = 2  # coordinates per agent, so the state [position, velocity] is 2*BLOCK
 
 
-# The same kinematics written as xdot = f + g u, which is the form the CBF-QP
-# needs: the barrier constraint grad(h) . xdot >= -alpha(h) is only linear in u
-# if f and g are available separately. For kinematics the velocity *is* the
-# input, so the drift is zero and the input matrix is the identity.
-def kinematics_f(position: Vector) -> Vector:
-    return np.zeros_like(position, dtype=float)
+# Both models are written as xdot = f(x) + g(x) u, which is the form the CBF-QP
+# needs: the constraint grad(h) . xdot >= -alpha(h) is only linear in u if f and
+# g are available separately.
+#
+# The state is laid out as [position, velocity] in both models, so that one
+# layout serves both and f and g are plain constant matrices. The input is
+# always a plane vector: a velocity command in one model, an acceleration
+# command in the other.
+ZERO = np.zeros((BLOCK, BLOCK))
+EYE = np.eye(BLOCK)
+
+# Single integrator: pdot = u, and the velocity slot is not a state at all.
+G_SINGLE: Matrix = np.block([[EYE], [ZERO]])
+
+# Double integrator: pdot = v, vdot = u. The drift carries the velocity into
+# the position, which is exactly why the input no longer reaches h directly.
+A_DOUBLE: Matrix = np.block([[ZERO, EYE], [ZERO, ZERO]])
+G_DOUBLE: Matrix = np.block([[ZERO], [EYE]])
 
 
-def kinematics_g(position: Vector) -> Matrix:
-    return np.eye(len(position))
+def kinematics_f(x: Vector) -> Vector:
+    return np.zeros_like(x, dtype=float)
+
+
+def kinematics_g(x: Vector) -> Matrix:
+    return G_SINGLE
+
+
+def f_double_integrator(x: Vector) -> Vector:
+    return A_DOUBLE @ x
+
+
+def g_double_integrator(x: Vector) -> Matrix:
+    return G_DOUBLE

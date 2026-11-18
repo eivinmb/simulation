@@ -26,7 +26,9 @@ def load_agents(setup_data: Setup) -> list[Agent]:
         agents.append(
             Agent(
                 name=name,
-                position=spec["initial_position"],
+                model=spec["model"],
+                initial_position=spec["initial_position"],
+                initial_velocity=spec["initial_velocity"],
                 goal_position=spec["goal_position"],
                 max_speed=spec["max_speed"],
                 barrier=make_barrier(spec["unsafe_in"], environment),

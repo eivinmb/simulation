@@ -5,7 +5,7 @@ import numpy as np
 import numpy.typing as npt
 import sympy
 
-from kinematics import Vector
+from kinematics import Matrix, Vector
 
 COORDINATES = ("x", "y")
 
@@ -16,9 +16,18 @@ Environment = dict[str, Any]
 
 Symbols = tuple[sympy.Symbol, ...]
 
-# A barrier is a pair of closures over the environment: the value and its
-# gradient, each asked about a position. Built once at load, called every step.
-Barrier = tuple[Callable[[Vector], float], Callable[[Vector], Vector]]
+# A barrier is three closures over the environment: the value, its gradient
+# and its Hessian, each asked about a position. Built once at load, called
+# every step.
+#
+# The Hessian is there for the second-order condition. With a double
+# integrator the input does not reach hdot at all, so the constraint has to be
+# differentiated once more, and that brings in v' H v.
+Barrier = tuple[
+    Callable[[Vector], float],
+    Callable[[Vector], Vector],
+    Callable[[Vector], Matrix],
+]
 
 
 def strip(region: Region, symbols: Symbols) -> sympy.Expr:
@@ -70,6 +79,11 @@ def make_barrier(unsafe_in: list[str], environment: Environment) -> Barrier:
             (
                 sympy.lambdify(symbols, expr, "numpy"),
                 sympy.lambdify(symbols, [sympy.diff(expr, s) for s in symbols], "numpy"),
+                sympy.lambdify(
+                    symbols,
+                    [[sympy.diff(expr, a, b) for b in symbols] for a in symbols],
+                    "numpy",
+                ),
             )
         )
 
@@ -79,16 +93,26 @@ def make_barrier(unsafe_in: list[str], environment: Environment) -> Barrier:
         # and zero is the identity element for addition.
         if not regions:
             return 0.0
-        return min(float(value(*position)) for value, _ in regions)
+        return min(float(value(*position)) for value, _, _ in regions)
 
     def grad_h(position: Vector) -> Vector:
         if not regions:
             return np.zeros(len(COORDINATES))
-        values = [float(value(*position)) for value, _ in regions]
+        values = [float(value(*position)) for value, _, _ in regions]
         active = int(np.argmin(values))
         return np.array(regions[active][1](*position), dtype=float)
 
-    return h, grad_h
+    def hess_h(position: Vector) -> Matrix:
+        # The same active-region choice as the gradient, for the same reason:
+        # a minimum is not smooth, so both derivatives are the active one's.
+        size = len(COORDINATES)
+        if not regions:
+            return np.zeros((size, size))
+        values = [float(value(*position)) for value, _, _ in regions]
+        active = int(np.argmin(values))
+        return np.array(regions[active][2](*position), dtype=float)
+
+    return h, grad_h, hess_h
 
 
 def gradient_error(
@@ -122,7 +146,7 @@ if __name__ == "__main__":
     ]
     for name in setup_data["agents"]:
         unsafe_in = setup_data[name]["unsafe_in"]
-        h, grad_h = make_barrier(unsafe_in, setup_data["environment"])
+        h, grad_h, _ = make_barrier(unsafe_in, setup_data["environment"])
         worst = max(gradient_error(h, grad_h, p) for p in probes)
         values = "  ".join(f"h({p[0]:+.0f})={h(p):+6.1f}" for p in probes)
         print(f"{name:7} {values}   max gradient error {worst:.1e}   unsafe_in={unsafe_in}")
