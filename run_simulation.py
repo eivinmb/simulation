@@ -3,7 +3,8 @@ import sys
 import numpy as np
 
 from agent import Agent
-from automaton import make_automaton, targets
+from automaton import Automaton, make_automaton, targets
+from collaboration import certified_by
 from kinematics import BLOCK, Matrix, Vector
 from qp import qp
 from setup import Setup, initialize_simulation
@@ -85,51 +86,120 @@ def barrier_row(agent: Agent, tuning: Setup) -> tuple[Vector, float]:
     return gradient, -gamma2 * psi - curvature - gamma * h_dot
 
 
-def filtered_input(
-    agent: Agent, simulation: Setup, target: Vector
-) -> tuple[Vector, bool]:
-    # The nominal controller wants the target and ignores safety. The QP hands
-    # back the closest input that satisfies the barrier row.
-    tuning = tuning_for(simulation, agent.model)
-    return qp(
-        nominal_input(agent, tuning, target),
-        *barrier_row(agent, tuning),
-        agent.max_speed,
+def block(index: int) -> slice:
+    return slice(BLOCK * index, BLOCK * (index + 1))
+
+
+def composite_row(
+    agent: Agent,
+    agents: list[Agent],
+    order: dict[str, int],
+    mode_spec: Setup,
+    tuning: Setup,
+) -> tuple[Vector, float]:
+    # H_i = h_i + sum_j h_ij, the paper's compositional barrier. Addition, with
+    # zero as the identity: safety is non-negativity, so an agent with nothing
+    # to add keeps its own barrier and needs no special case written for it.
+    #
+    # The agent's own row comes from barrier_row and is whatever order its
+    # model needs. The collaborative term is added on top, and its gradient
+    # lands on the *partner's* block, because h_ij depends on the partner's
+    # position and with g = I that is the partner's velocity. One barrier, one
+    # row, two agents' inputs -- still one row, so still one multiplier.
+    own_a, b = barrier_row(agent, tuning)
+    gradient = np.zeros(BLOCK * len(agents))
+    mine = block(order[agent.name])
+    gradient[mine] = own_a
+
+    name = mode_spec.get(agent.name, {}).get("certified_by")
+    if name is None:
+        return gradient, b
+
+    if agent.model != "single_integrator":
+        raise NotImplementedError(
+            "the collaborative term is written in first order, so it is "
+            f"single-integrator only for now, and {agent.name} is not."
+        )
+    term, grad_rider, grad_carrier = certified_by(agent, agents[order[name]])
+    gradient[mine] += grad_rider
+    gradient[block(order[name])] += grad_carrier
+    return gradient, b - float(tuning["gamma"]) * term
+
+
+def step_all(
+    agents: list[Agent], setup_data: Setup, hybrid: Automaton, dt: float
+) -> tuple[bool, tuple[str, str] | None]:
+    # One step of the hybrid system: the discrete state moves first, then the
+    # continuous problem the new mode defines is solved.
+    #
+    # Every input is computed from the same state, and only then does anyone
+    # move. Stepping one agent before filtering the next lets the second see a
+    # state that does not exist yet -- harmless while they are independent,
+    # wrong the moment a row spans both of them.
+    transition = hybrid.update(agents)
+    mode_spec = setup_data.get("modes", {}).get(hybrid.mode, {})
+    simulation = setup_data["simulation"]
+    order = {agent.name: i for i, agent in enumerate(agents)}
+    chosen = targets(agents, mode_spec)
+
+    nominal = np.concatenate(
+        [
+            nominal_input(a, tuning_for(simulation, a.model), chosen[a.name])
+            for a in agents
+        ]
     )
+    limits = np.concatenate([np.full(BLOCK, a.max_speed) for a in agents])
+    rows = [
+        composite_row(
+            a, agents, order, mode_spec, tuning_for(simulation, a.model)
+        )
+        for a in agents
+    ]
+
+    # A row with no gradient reaches no input at all, so when it is satisfied
+    # it constrains nothing and is dropped. That is the identity CBF h = 0: it
+    # is in the formalism precisely so that it can disappear.
+    rows = [row for row in rows if np.any(row[0]) or row[1] > 0.0]
+    if len(rows) > 1:
+        raise NotImplementedError(
+            f"{len(rows)} active rows, and the exact QP solves one. "
+            "A second coupled row is where a real solver has to come in."
+        )
+
+    if rows:
+        velocity, feasible = qp(nominal, rows[0][0], rows[0][1], limits)
+    else:
+        velocity, feasible = np.clip(nominal, -limits, limits), True
+
+    for i, agent in enumerate(agents):
+        agent.step(velocity[block(i)], dt)
+    return feasible, transition
 
 
 def run(
     setup_file: str,
-) -> tuple[Vector, dict[str, Matrix], dict[str, int], list[Event], Setup]:
+) -> tuple[Vector, dict[str, Matrix], int, list[Event], Setup]:
     agents, setup_data = initialize_simulation(setup_file)
     hybrid = make_automaton(setup_data, agents)
-    modes = setup_data.get("modes", {})
     simulation = setup_data["simulation"]
     dt = simulation["dt"]
     steps = int(simulation["duration"] / dt)
 
     time = np.arange(steps + 1) * dt
     positions = {agent.name: np.zeros((steps + 1, BLOCK)) for agent in agents}
-    infeasible = {agent.name: 0 for agent in agents}
     for agent in agents:
         positions[agent.name][0] = agent.position
 
+    # Feasibility is a property of the system now, not of an agent: one row
+    # over one stacked input either has an admissible answer or it does not.
+    infeasible = 0
     log: list[Event] = []
     for k in range(steps):
-        # The discrete state moves first, then the continuous problem the new
-        # mode defines is solved. Targets are read off one state for everybody,
-        # before anyone moves, so nobody chases a position that does not exist
-        # yet. The filtering below is still per agent, which is fine only while
-        # every row touches one agent's input; a shared row needs the inputs
-        # computed together.
-        transition = hybrid.update(agents)
+        feasible, transition = step_all(agents, setup_data, hybrid, dt)
+        infeasible += not feasible
         if transition:
             log.append((k * dt, transition))
-        chosen = targets(agents, modes.get(hybrid.mode, {}))
         for agent in agents:
-            u, feasible = filtered_input(agent, simulation, chosen[agent.name])
-            infeasible[agent.name] += not feasible
-            agent.step(u, dt)
             positions[agent.name][k + 1] = agent.position
 
     return time, positions, infeasible, log, setup_data
@@ -139,9 +209,7 @@ if __name__ == "__main__":
     setup_file = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_SETUP
     time, positions, infeasible, log, setup_data = run(setup_file)
     for name, track in positions.items():
-        print(
-            f"{name:7} start {track[0]}  end {track[-1]}  "
-            f"infeasible steps {infeasible[name]}"
-        )
+        print(f"{name:7} start {track[0]}  end {track[-1]}")
     for when, (before, after) in log:
         print(f"t={when:5.2f}  {before} -> {after}")
+    print(f"infeasible steps {infeasible} of {len(time) - 1}")

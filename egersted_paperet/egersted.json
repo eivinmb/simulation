@@ -36,7 +36,10 @@
   "modes": {
     "individual": {},
     "rendezvous": {"turtle": {"goal": "hare"}},
-    "carried":    {"turtle": {"goal": "hare.goal"}}
+    "carried": {
+      "hare":   {"certified_by": "turtle"},
+      "turtle": {"goal": "hare.goal"}
+    }
   },
 
   "transitions": [

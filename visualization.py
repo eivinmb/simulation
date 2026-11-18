@@ -8,9 +8,10 @@ from matplotlib.figure import Figure
 from matplotlib.patches import Circle
 import numpy as np
 
-from automaton import make_automaton, targets
+from agent import Agent
+from automaton import make_automaton
 from barriers import Environment, Region
-from run_simulation import DEFAULT_SETUP, filtered_input
+from run_simulation import DEFAULT_SETUP, composite_row, step_all, tuning_for
 from setup import initialize_simulation
 
 
@@ -51,8 +52,17 @@ def make_scene(
     # are the same simulation and the same picture.
     agents, setup_data = initialize_simulation(setup_file)
     hybrid = make_automaton(setup_data, agents)
-    modes = setup_data.get("modes", {})
+    order = {agent.name: i for i, agent in enumerate(agents)}
     simulation = setup_data["simulation"]
+
+    def composite(agent: Agent) -> float:
+        # The composite barrier H, not the agent's own h. In a collaboration
+        # they are different numbers, and H is the one being certified.
+        mode_spec = setup_data.get("modes", {}).get(hybrid.mode, {})
+        tuning = tuning_for(simulation, agent.model)
+        gamma = float(tuning["gamma"])
+        return -composite_row(agent, agents, order, mode_spec, tuning)[1] / gamma
+
     dt = simulation["dt"]
     fps = simulation["fps"]
 
@@ -83,7 +93,7 @@ def make_scene(
         ax_h.axhline(0.0, color="k", lw=0.8)
         ax_h.set_xlim(0.0, simulation["duration"])
         ax_h.set_xlabel("t [s]")
-        ax_h.set_ylabel("h")
+        ax_h.set_ylabel("H")
 
     trails = {}
     markers = {}
@@ -98,7 +108,7 @@ def make_scene(
         tracks[agent.name] = [agent.position.copy()]
         if ax_h is not None:
             (curves[agent.name],) = ax_h.plot([], [], "-", lw=1.2, color=color)
-            values[agent.name] = [agent.h()]
+            values[agent.name] = [composite(agent)]
     ax.legend(loc="best")
     time_text = ax.text(0.98, 0.04, "", transform=ax.transAxes, ha="right")
 
@@ -112,11 +122,8 @@ def make_scene(
 
     def update() -> None:
         for _ in range(steps_per_frame):
-            hybrid.update(agents)
-            chosen = targets(agents, modes.get(hybrid.mode, {}))
+            step_all(agents, setup_data, hybrid, dt)
             for agent in agents:
-                u, _ = filtered_input(agent, simulation, chosen[agent.name])
-                agent.step(u, dt)
                 tracks[agent.name].append(agent.position.copy())
         times.append(times[-1] + steps_per_frame * dt)
         for agent in agents:
@@ -124,7 +131,7 @@ def make_scene(
             trails[agent.name].set_data(track[:, 0], track[:, 1])
             markers[agent.name].set_data([agent.position[0]], [agent.position[1]])
             if ax_h is not None:
-                values[agent.name].append(agent.h())
+                values[agent.name].append(composite(agent))
                 curves[agent.name].set_data(times, values[agent.name])
         if ax_h is not None:
             ax_h.relim()
