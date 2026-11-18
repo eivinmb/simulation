@@ -1,0 +1,105 @@
+{
+  "title": "Safety and collaboration",
+  "simulation": {
+    "dt": 0.01,
+    "duration": 20.0,
+    "fps": 30,
+    "gain": 1.0,
+    "gamma": 100.0,
+    "show_barriers": true,
+    "double_integrator": {
+      "gamma": 2.0,
+      "gamma2": 2.0,
+      "damping": 2.0
+    }
+  },
+  "agents": [
+    "hare",
+    "turtle"
+  ],
+  "hare": {
+    "model": "single_integrator",
+    "initial_position": [
+      5,
+      0
+    ],
+    "initial_velocity": [
+      0,
+      0
+    ],
+    "goal_position": [
+      -5,
+      0
+    ],
+    "max_speed": 3,
+    "unsafe_in": [
+      "water"
+    ]
+  },
+  "turtle": {
+    "model": "single_integrator",
+    "initial_position": [
+      -5,
+      -2
+    ],
+    "initial_velocity": [
+      0,
+      0
+    ],
+    "goal_position": [
+      5,
+      -2
+    ],
+    "max_speed": 2,
+    "unsafe_in": []
+  },
+  "initial_mode": "individual",
+  "modes": {
+    "individual": {},
+    "rendezvous": {
+      "turtle": {
+        "goal": "hare"
+      }
+    },
+    "carried": {
+      "hare": {
+        "certified_by": "turtle"
+      },
+      "turtle": {
+        "goal": "hare.goal"
+      }
+    }
+  },
+  "transitions": [
+    {
+      "from": "individual",
+      "to": "rendezvous",
+      "guard": "blocked",
+      "subject": "hare"
+    },
+    {
+      "from": "rendezvous",
+      "to": "carried",
+      "guard": "coincident",
+      "subject": "hare",
+      "with": "turtle",
+      "distance": 0.1
+    },
+    {
+      "from": "carried",
+      "to": "individual",
+      "guard": "reachable",
+      "subject": "hare"
+    }
+  ],
+  "environment": {
+    "default": "ground",
+    "water": {
+      "shape": "strip",
+      "axis": "x",
+      "center": 0,
+      "width": 4,
+      "color": "tab:blue"
+    }
+  }
+}
