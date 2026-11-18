@@ -5,22 +5,26 @@
     "duration": 20.0,
     "fps": 30,
     "gain": 1.0,
-    "gamma": 100.0,
+    "damping": 2.0,
+    "gamma": 2.0,
+    "gamma2": 2.0,
     "show_barriers": true
   },
   
   "agents": ["hare", "turtle"],
   "hare": {
+    "model" : "double_integrator",
     "initial_position": [5, 0],
-    "initial_speed": 0,
+    "initial_velocity": [0, 0],
     "goal_position": [-5, 0],
     "max_speed": 3,
     "unsafe_in": ["water"]
   },
 
   "turtle": {
+    "model" : "double_integrator",
     "initial_position": [-5, -2],
-    "initial_speed": 0,
+    "initial_velocity": [0, 0],
     "goal_position": [5, -2],
     "max_speed": 2,
     "unsafe_in": []

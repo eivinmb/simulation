@@ -9,7 +9,7 @@ from matplotlib.patches import Circle
 import numpy as np
 
 from barriers import Environment, Region
-from run_simulation import DEFAULT_SETUP, filtered_velocity
+from run_simulation import DEFAULT_SETUP, filtered_input
 from setup import initialize_simulation
 
 
@@ -52,8 +52,6 @@ def make_scene(
     simulation = setup_data["simulation"]
     dt = simulation["dt"]
     fps = simulation["fps"]
-    gain = simulation["gain"]
-    gamma = simulation["gamma"]
 
     show_barriers = simulation.get("show_barriers", True)
     if show_barriers:
@@ -112,8 +110,8 @@ def make_scene(
     def update() -> None:
         for _ in range(steps_per_frame):
             for agent in agents:
-                velocity, _ = filtered_velocity(agent, gain, gamma)
-                agent.step(velocity, dt)
+                u, _ = filtered_input(agent, simulation)
+                agent.step(u, dt)
                 tracks[agent.name].append(agent.position.copy())
         times.append(times[-1] + steps_per_frame * dt)
         for agent in agents:

@@ -5,27 +5,26 @@ from kinematics import Vector
 
 def qp(
     u_hat: Vector,
-    h: float,
-    grad_h: Vector,
-    gamma: float,
+    a: Vector,
+    b: float,
     max_speed: float,
 ) -> tuple[Vector, bool]:
     # Return the admissible input closest to the nominal one, and whether an
     # admissible input exists at all.
     #
-    #   min ||u - u_hat||^2   s.t.   grad_h . u >= -gamma * h,  ||u||_inf <= ubar
+    #   min ||u - u_hat||^2   s.t.   a . u >= b,   ||u||_inf <= ubar
     #
-    # For kinematics f = 0 and g = I, so L_f h = 0 and L_g h = grad_h, and the
-    # CBF condition is a single half-space. Intersected with the box it is no
-    # longer a plain projection, but it is still exact without a solver.
+    # The row arrives already formed, because there is more than one way to
+    # form it. With a single integrator it is grad(h) . u >= -gamma * h. With a
+    # double integrator the input reaches h only through the drift, so the row
+    # comes from the second-order condition instead. Either way it is a single
+    # half-space, and intersected with the box it is no longer a plain
+    # projection, but it is still exact without a solver.
     #
     # The KKT conditions give u_i = clamp(u_hat_i + lam * a_i) for a multiplier
     # lam >= 0, so the whole problem is one scalar unknown. And since every
     # clamped component contributes nothing to the derivative, a . u(lam) is
     # non-decreasing in lam: bisection cannot miss the root.
-    a = grad_h
-    b = -gamma * h
-
     def reached(lam: float) -> float:
         return float(a @ np.clip(u_hat + lam * a, -max_speed, max_speed))
 
@@ -56,14 +55,14 @@ def qp(
 
 
 if __name__ == "__main__":
-    # The hare's barrier, h = x^2 - 4, with gamma = 100, a nominal input of 2
-    # to the left, and a speed limit of 2.
+    # The hare's barrier, h = x^2 - 4, as a first-order row with gamma = 100,
+    # a nominal input of 2 to the left, and a limit of 2.
     gamma, max_speed = 100.0, 2.0
     u_hat = np.array([-2.0, 0.0])
     for x in (5.0, 2.1, 2.0, 1.0, 0.0):
         h = x**2 - 4.0
         grad_h = np.array([2.0 * x, 0.0])
-        u, feasible = qp(u_hat, h, grad_h, gamma, max_speed)
+        u, feasible = qp(u_hat, grad_h, -gamma * h, max_speed)
         print(
             f"x={x:+5.2f}  h={h:+7.2f}  grad_h={grad_h[0]:+6.2f}  "
             f"u=[{u[0]:+6.3f},{u[1]:+5.2f}]  feasible={feasible}"
@@ -76,9 +75,8 @@ if __name__ == "__main__":
     worst = 0.0
     for _ in range(1000):
         nominal, a = rng.standard_normal(2), rng.standard_normal(2)
-        value = rng.standard_normal()
-        b = -gamma * value
-        u, _ = qp(nominal, value, a, gamma, 1e6)
+        b = -gamma * rng.standard_normal()
+        u, _ = qp(nominal, a, b, 1e6)
         exact = nominal
         if a @ nominal < b:
             exact = nominal + a * (b - a @ nominal) / (a @ a)
