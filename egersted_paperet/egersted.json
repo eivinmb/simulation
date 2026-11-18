@@ -5,15 +5,14 @@
     "duration": 20.0,
     "fps": 30,
     "gain": 1.0,
-    "damping": 2.0,
-    "gamma": 2.0,
-    "gamma2": 2.0,
-    "show_barriers": true
+    "gamma": 100.0,
+    "show_barriers": true,
+    "double_integrator": {"gamma": 2.0, "gamma2": 2.0, "damping": 2.0}
   },
   
   "agents": ["hare", "turtle"],
   "hare": {
-    "model" : "double_integrator",
+    "model": "single_integrator",
     "initial_position": [5, 0],
     "initial_velocity": [0, 0],
     "goal_position": [-5, 0],
@@ -22,7 +21,7 @@
   },
 
   "turtle": {
-    "model" : "double_integrator",
+    "model": "single_integrator",
     "initial_position": [-5, -2],
     "initial_velocity": [0, 0],
     "goal_position": [5, -2],
@@ -32,6 +31,19 @@
 
   "collaborations": [
   {"rider": "hare", "carrier": "turtle", "mount_radius": 0.5}],
+
+  "initial_mode": "individual",
+  "modes": {
+    "individual": {},
+    "rendezvous": {"turtle": {"goal": "hare"}},
+    "carried":    {"turtle": {"goal": "hare.goal"}}
+  },
+
+  "transitions": [
+    {"from": "individual", "to": "rendezvous", "guard": "blocked",    "subject": "hare"},
+    {"from": "rendezvous", "to": "carried",    "guard": "coincident", "subject": "hare", "with": "turtle", "distance": 0.1},
+    {"from": "carried",    "to": "individual", "guard": "reachable",  "subject": "hare"}
+  ],
 
   "environment": {
     "default": "ground",

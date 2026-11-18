@@ -8,6 +8,7 @@ from matplotlib.figure import Figure
 from matplotlib.patches import Circle
 import numpy as np
 
+from automaton import make_automaton, targets
 from barriers import Environment, Region
 from run_simulation import DEFAULT_SETUP, filtered_input
 from setup import initialize_simulation
@@ -49,6 +50,8 @@ def make_scene(
     # frame. Returned rather than displayed, so watching it and recording it
     # are the same simulation and the same picture.
     agents, setup_data = initialize_simulation(setup_file)
+    hybrid = make_automaton(setup_data, agents)
+    modes = setup_data.get("modes", {})
     simulation = setup_data["simulation"]
     dt = simulation["dt"]
     fps = simulation["fps"]
@@ -109,8 +112,10 @@ def make_scene(
 
     def update() -> None:
         for _ in range(steps_per_frame):
+            hybrid.update(agents)
+            chosen = targets(agents, modes.get(hybrid.mode, {}))
             for agent in agents:
-                u, _ = filtered_input(agent, simulation)
+                u, _ = filtered_input(agent, simulation, chosen[agent.name])
                 agent.step(u, dt)
                 tracks[agent.name].append(agent.position.copy())
         times.append(times[-1] + steps_per_frame * dt)
@@ -124,7 +129,9 @@ def make_scene(
         if ax_h is not None:
             ax_h.relim()
             ax_h.autoscale_view(scalex=False)
-        time_text.set_text(f"t = {times[-1]:.1f} s")
+        # The mode is shown because it is the thing doing the work. Watch it
+        # change and you are watching the automaton, not the barrier.
+        time_text.set_text(f"t = {times[-1]:.1f} s   mode: {hybrid.mode}")
 
     return fig, update, frames, steps_per_frame * dt
 
