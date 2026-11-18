@@ -67,7 +67,13 @@ class Agent:
     # The barrier is bound to the environment when the agent is loaded, so
     # the agent only has to supply its own position.
     def h(self) -> float:
-        return self._h(self.position)
+        return self.h_at(self.position)
+
+    # The same barrier asked about somewhere the agent is not. The guards need
+    # it: "can I reach my goal" is a question about points along a line, not
+    # about where I happen to be standing.
+    def h_at(self, position: Vector) -> float:
+        return self._h(position)
 
     def grad_h(self) -> Vector:
         return self._grad_h(self.position)
