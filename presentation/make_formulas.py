@@ -9,7 +9,14 @@ import tempfile
 # difference between a formula that reads and one that does not.
 FORMULAS: list[tuple[str, str]] = [
     ("01_safe_set", r"\mathcal{S} = \{\, x \in \mathbb{R}^{n} \;:\; h(x) \ge 0 \,\}"),
-    ("02_dynamics", r"\dot{x} = f(x) + g(x)\,u, \qquad f \equiv 0, \quad g \equiv I"),
+    ("02_dynamics", r"\dot{x}_i = f_i(x_i) + g_i(x_i)\, u_i"),
+    # The case study's choice, and ours: a single integrator, the same in
+    # every mode. Lettered so that adding them does not renumber the rest.
+    ("02a_single_integrator", r"""f_i(x_i) \equiv 0_{2 \times 1}, \quad g_i(x_i) \equiv I_{2 \times 2}
+\qquad \Longrightarrow \qquad \dot{x}_i = u_i"""),
+    ("02b_state_vector", r"x_i = \bigl[\, p_{i,x}, \;\; p_{i,y} \,\bigr]^{\top} \in \mathbb{R}^{2}"),
+    ("02c_lie_derivatives", r"""L_f h_i \equiv 0, \quad L_g h_i = \nabla h_i
+\qquad \Longrightarrow \qquad \dot{h}_i = \nabla h_i(x_i) \cdot u_i"""),
     ("03_water", r"h(p) = \left(p_x - c\right)^{2} - \left(\tfrac{\ell_R}{2}\right)^{2}"),
     ("04_nominal", r"\hat{u} = k\,\bigl(x_{\mathrm{goal}} - x\bigr), \qquad \lVert \hat{u} \rVert \le \bar{u}"),
     ("05_cbf_condition", r"\dot{h} \;=\; L_f h(x) + L_g h(x)\,u \;\ge\; -\gamma\, h(x)"),
