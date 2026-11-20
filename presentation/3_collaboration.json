@@ -53,7 +53,11 @@
     "max_speed": 2,
     "unsafe_in": []
   },
-  "initial_mode": "individual",
+  "cycle": [
+    "individual",
+    "rendezvous",
+    "carried"
+  ],
   "modes": {
     "individual": {},
     "rendezvous": {
@@ -73,23 +77,40 @@
   "transitions": [
     {
       "from": "individual",
-      "to": "rendezvous",
-      "guard": "blocked",
-      "subject": "hare"
+      "subject": "hare",
+      "guard": "blocked"
+    },
+    {
+      "from": "individual",
+      "subject": "turtle",
+      "about": "hare",
+      "guard": "blocked"
     },
     {
       "from": "rendezvous",
-      "to": "carried",
-      "guard": "coincident",
       "subject": "hare",
       "with": "turtle",
+      "guard": "coincident",
+      "distance": 0.1
+    },
+    {
+      "from": "rendezvous",
+      "subject": "turtle",
+      "about": "hare",
+      "with": "turtle",
+      "guard": "coincident",
       "distance": 0.1
     },
     {
       "from": "carried",
-      "to": "individual",
-      "guard": "reachable",
-      "subject": "hare"
+      "subject": "hare",
+      "guard": "reachable"
+    },
+    {
+      "from": "carried",
+      "subject": "turtle",
+      "about": "hare",
+      "guard": "reachable"
     }
   ],
   "environment": {

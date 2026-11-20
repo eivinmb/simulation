@@ -3,7 +3,7 @@ import sys
 import numpy as np
 
 from agent import Agent
-from automaton import Automaton, make_automaton, targets
+from automaton import Automaton, make_automaton, spec_for, targets
 from collaboration import certified_by
 from kinematics import BLOCK, Matrix, Vector
 from qp import qp
@@ -11,8 +11,9 @@ from setup import Setup, initialize_simulation
 
 DEFAULT_SETUP = "egersted_paperet/egersted.json"
 
-# One line of the transition log: when it fired and which transition was taken.
-Event = tuple[float, tuple[str, str]]
+# One line of the transition log: when it fired, whose mode moved, and from
+# where to where. Per agent now, since the modes are.
+Event = tuple[float, str, tuple[str, str]]
 
 
 def setting(tuning: Setup, name: str, default: float) -> float:
@@ -94,7 +95,7 @@ def composite_row(
     agent: Agent,
     agents: list[Agent],
     order: dict[str, int],
-    mode_spec: Setup,
+    spec: Setup,
     tuning: Setup,
 ) -> tuple[Vector, float]:
     # H_i = h_i + sum_j h_ij, the paper's compositional barrier. Addition, with
@@ -111,7 +112,7 @@ def composite_row(
     mine = block(order[agent.name])
     gradient[mine] = own_a
 
-    name = mode_spec.get(agent.name, {}).get("certified_by")
+    name = spec.get("certified_by")
     if name is None:
         return gradient, b
 
@@ -128,7 +129,7 @@ def composite_row(
 
 def step_all(
     agents: list[Agent], setup_data: Setup, hybrid: Automaton, dt: float
-) -> tuple[bool, tuple[str, str] | None]:
+) -> tuple[bool, list[tuple[str, str, str]]]:
     # One step of the hybrid system: the discrete state moves first, then the
     # continuous problem the new mode defines is solved.
     #
@@ -136,11 +137,11 @@ def step_all(
     # move. Stepping one agent before filtering the next lets the second see a
     # state that does not exist yet -- harmless while they are independent,
     # wrong the moment a row spans both of them.
-    transition = hybrid.update(agents)
-    mode_spec = setup_data.get("modes", {}).get(hybrid.mode, {})
+    transitions = hybrid.update(agents)
+    modes = setup_data.get("modes", {})
     simulation = setup_data["simulation"]
     order = {agent.name: i for i, agent in enumerate(agents)}
-    chosen = targets(agents, mode_spec)
+    chosen = targets(agents, modes, hybrid.modes)
 
     nominal = np.concatenate(
         [
@@ -153,7 +154,11 @@ def step_all(
     if simulation.get("enforce_safety", True):
         rows = [
             composite_row(
-                a, agents, order, mode_spec, tuning_for(simulation, a.model)
+                a,
+                agents,
+                order,
+                spec_for(modes, hybrid.modes, a.name),
+                tuning_for(simulation, a.model),
             )
             for a in agents
         ]
@@ -175,7 +180,7 @@ def step_all(
 
     for i, agent in enumerate(agents):
         agent.step(velocity[block(i)], dt)
-    return feasible, transition
+    return feasible, transitions
 
 
 def run(
@@ -197,10 +202,10 @@ def run(
     infeasible = 0
     log: list[Event] = []
     for k in range(steps):
-        feasible, transition = step_all(agents, setup_data, hybrid, dt)
+        feasible, transitions = step_all(agents, setup_data, hybrid, dt)
         infeasible += not feasible
-        if transition:
-            log.append((k * dt, transition))
+        for name, before, after in transitions:
+            log.append((k * dt, name, (before, after)))
         for agent in agents:
             positions[agent.name][k + 1] = agent.position
 
@@ -212,6 +217,6 @@ if __name__ == "__main__":
     time, positions, infeasible, log, setup_data = run(setup_file)
     for name, track in positions.items():
         print(f"{name:7} start {track[0]}  end {track[-1]}")
-    for when, (before, after) in log:
-        print(f"t={when:5.2f}  {before} -> {after}")
+    for when, name, (before, after) in log:
+        print(f"t={when:5.2f}  {name:7} {before} -> {after}")
     print(f"infeasible steps {infeasible} of {len(time) - 1}")

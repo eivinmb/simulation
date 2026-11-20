@@ -9,6 +9,11 @@ from setup import Setup
 
 SAMPLES = 32
 
+# Mode q1 in the paper: carrying out your own task, alone. Every agent starts
+# here unless the setup file says otherwise, because collaboration is what the
+# automaton has to be driven into, never where it begins.
+DEFAULT_MODE = "individual"
+
 # One transition out of the setup file: from, to, guard, subject, and whatever
 # else that guard reads. Plain JSON, so a plain dictionary.
 Transition = dict[str, Any]
@@ -73,25 +78,61 @@ class Automaton:
     # the pair would chatter at the mount radius forever. With a real
     # automaton the drift stays a safety question -- H sinks and the QP has to
     # answer for it -- which is where this construction should be examined.
-    def __init__(self, mode: str, transitions: list[Transition]) -> None:
-        self.mode = mode
+    # Each agent carries its own mode. The paper's transition conditions are
+    # quantified over the whole team, so strictly it has one mode for the
+    # system -- but its notation is f_{q,i}, g_{q,i}, H_{q,i}, indexed by agent
+    # as well, and with more than two agents one shared mode cannot be right:
+    # one pair collaborating would drag every bystander into q2 with them.
+    #
+    # "subject" is whose mode moves. "about" is whose state the guard reads,
+    # and defaults to the subject. They differ exactly where the paper writes
+    # an existential: the turtle leaves q1 because the *hare* is in trouble.
+    def __init__(
+        self,
+        modes: dict[str, str],
+        transitions: list[Transition],
+        cycle: list[str],
+    ) -> None:
+        self.modes = modes
         self.transitions = transitions
+        self.cycle = cycle
 
-    def update(self, agents: list[Agent]) -> tuple[str, str] | None:
-        # Transitions out of the current mode only, first match wins, so the
-        # order in the setup file is the priority order. Returns the
-        # transition taken, or None.
+    def next_mode(self, mode: str) -> str:
+        # Figure 2 in the paper is a ring: individual task -> collaboration
+        # setup -> collaborative act -> individual task. Declaring the ring
+        # once and letting a transition say only which mode it leaves means
+        # the cycle is stated in one place instead of inferred from six
+        # arrows, and it closes by construction rather than because somebody
+        # remembered to write the last one. A transition may still name "to"
+        # explicitly, for a branch off the ring.
+        if mode not in self.cycle:
+            raise ValueError(
+                f"mode {mode!r} is not on the cycle {self.cycle}, so there is "
+                'no next mode. Name "to" on the transition, or list it.'
+            )
+        return self.cycle[(self.cycle.index(mode) + 1) % len(self.cycle)]
+
+    def update(self, agents: list[Agent]) -> list[tuple[str, str, str]]:
+        # Transitions out of each agent's own current mode, first match wins
+        # per agent, so the order in the setup file is the priority order. An
+        # agent moves at most once per step; taking two would skip a mode
+        # whose entry nobody ever read. Returns (agent, from, to) for each.
         by_name = {agent.name: agent for agent in agents}
+        taken: list[tuple[str, str, str]] = []
+        moved: set[str] = set()
         for spec in self.transitions:
-            if spec["from"] != self.mode:
+            name = spec["subject"]
+            if name in moved or spec["from"] != self.modes[name]:
                 continue
-            subject = by_name[spec["subject"]]
+            about = by_name[spec["about"] if "about" in spec else name]
             partner = by_name.get(spec.get("with", ""))
-            if GUARDS[spec["guard"]](subject, partner, spec):
-                taken = (self.mode, spec["to"])
-                self.mode = spec["to"]
-                return taken
-        return None
+            if GUARDS[spec["guard"]](about, partner, spec):
+                current = self.modes[name]
+                to = spec["to"] if "to" in spec else self.next_mode(current)
+                taken.append((name, current, to))
+                self.modes[name] = to
+                moved.add(name)
+        return taken
 
 
 def make_automaton(setup_data: Setup, agents: list[Agent]) -> Automaton:
@@ -111,13 +152,32 @@ def make_automaton(setup_data: Setup, agents: list[Agent]) -> Automaton:
             f"the automaton is single-integrator only for now, and {others} "
             "are not. Drop the transitions, or switch the model back."
         )
-    return Automaton(setup_data.get("initial_mode", "individual"), transitions)
+    # The head of the cycle is where the ring starts, which is the individual
+    # task, which is where every agent begins. "initial_mode" overrides it
+    # with one name for everybody or a name per agent, but it rarely should:
+    # collaboration is what the automaton is driven into, never where it
+    # opens.
+    cycle = setup_data.get("cycle", [])
+    start = cycle[0] if cycle else DEFAULT_MODE
+    initial = setup_data.get("initial_mode", start)
+    if isinstance(initial, str):
+        modes = {agent.name: initial for agent in agents}
+    else:
+        modes = {a.name: initial.get(a.name, start) for a in agents}
+    return Automaton(modes, transitions, cycle)
+
+
+def spec_for(modes: Setup, current: dict[str, str], name: str) -> Setup:
+    # One agent's entry in the mode *it* is in. Every lookup downstream goes
+    # through here, so no caller has to remember that the modes are per agent.
+    return modes.get(current.get(name, DEFAULT_MODE), {}).get(name, {})
 
 
 def targets(
-    agents: list[Agent], mode_spec: dict[str, Any]
+    agents: list[Agent], modes: Setup, current: dict[str, str]
 ) -> dict[str, Vector]:
-    # What each agent aims at in this mode. The mode changes the nominal
+    # What each agent aims at, read from its own mode. The mode changes the
+    # nominal
     # controller, and only the nominal controller: "goal" names either another
     # agent, meaning go and fetch it, or another agent's goal, meaning take it
     # there. Said nothing, an agent pursues its own goal.
@@ -128,7 +188,7 @@ def targets(
     by_name = {agent.name: agent for agent in agents}
     chosen: dict[str, Vector] = {}
     for agent in agents:
-        goal = mode_spec.get(agent.name, {}).get("goal")
+        goal = spec_for(modes, current, agent.name).get("goal")
         if goal is None:
             chosen[agent.name] = agent.goal_position
         elif goal.endswith(".goal"):

@@ -32,7 +32,7 @@
   "collaborations": [
   {"rider": "hare", "carrier": "turtle", "mount_radius": 0.5}],
 
-  "initial_mode": "individual",
+  "cycle": ["individual", "rendezvous", "carried"],
   "modes": {
     "individual": {},
     "rendezvous": {"turtle": {"goal": "hare"}},
@@ -43,9 +43,14 @@
   },
 
   "transitions": [
-    {"from": "individual", "to": "rendezvous", "guard": "blocked",    "subject": "hare"},
-    {"from": "rendezvous", "to": "carried",    "guard": "coincident", "subject": "hare", "with": "turtle", "distance": 0.1},
-    {"from": "carried",    "to": "individual", "guard": "reachable",  "subject": "hare"}
+    {"from": "individual", "subject": "hare",   "guard": "blocked"},
+    {"from": "individual", "subject": "turtle", "about": "hare", "guard": "blocked"},
+
+    {"from": "rendezvous", "subject": "hare",   "with": "turtle", "guard": "coincident", "distance": 0.1},
+    {"from": "rendezvous", "subject": "turtle", "about": "hare", "with": "turtle", "guard": "coincident", "distance": 0.1},
+
+    {"from": "carried",    "subject": "hare",   "guard": "reachable"},
+    {"from": "carried",    "subject": "turtle", "about": "hare", "guard": "reachable"}
   ],
 
   "environment": {

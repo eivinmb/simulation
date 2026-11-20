@@ -9,7 +9,7 @@ from matplotlib.patches import Circle
 import numpy as np
 
 from agent import Agent
-from automaton import make_automaton
+from automaton import make_automaton, spec_for
 from barriers import Environment, Region
 from run_simulation import DEFAULT_SETUP, composite_row, step_all, tuning_for
 from setup import initialize_simulation
@@ -58,10 +58,11 @@ def make_scene(
     def composite(agent: Agent) -> float:
         # The composite barrier H, not the agent's own h. In a collaboration
         # they are different numbers, and H is the one being certified.
-        mode_spec = setup_data.get("modes", {}).get(hybrid.mode, {})
+        modes = setup_data.get("modes", {})
+        spec = spec_for(modes, hybrid.modes, agent.name)
         tuning = tuning_for(simulation, agent.model)
         gamma = float(tuning["gamma"])
-        return -composite_row(agent, agents, order, mode_spec, tuning)[1] / gamma
+        return -composite_row(agent, agents, order, spec, tuning)[1] / gamma
 
     dt = simulation["dt"]
     fps = simulation["fps"]
@@ -138,7 +139,8 @@ def make_scene(
             ax_h.autoscale_view(scalex=False)
         # The mode is shown because it is the thing doing the work. Watch it
         # change and you are watching the automaton, not the barrier.
-        time_text.set_text(f"t = {times[-1]:.1f} s   mode: {hybrid.mode}")
+        shown = "   ".join(f"{n}: {m}" for n, m in hybrid.modes.items())
+        time_text.set_text(f"t = {times[-1]:.1f} s    {shown}")
 
     return fig, update, frames, steps_per_frame * dt
 
