@@ -9,10 +9,13 @@ from setup import Setup
 
 SAMPLES = 32
 
-# Mode q1 in the paper: carrying out your own task, alone. Every agent starts
-# here unless the setup file says otherwise, because collaboration is what the
+# The paper's q1: carrying out your own task, alone. Every agent starts here
+# unless the setup file says otherwise, because collaboration is what the
 # automaton has to be driven into, never where it begins.
-DEFAULT_MODE = "individual"
+#
+# The three names are the paper's own, from figures 2 and 3: individual task
+# (q1), collaboration setup (q2), collaborative act (q3).
+DEFAULT_MODE = "individual_task"
 
 # One transition out of the setup file: from, to, guard, subject, and whatever
 # else that guard reads. Plain JSON, so a plain dictionary.

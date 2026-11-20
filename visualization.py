@@ -139,7 +139,9 @@ def make_scene(
             ax_h.autoscale_view(scalex=False)
         # The mode is shown because it is the thing doing the work. Watch it
         # change and you are watching the automaton, not the barrier.
-        shown = "   ".join(f"{n}: {m}" for n, m in hybrid.modes.items())
+        shown = "   ".join(
+            f"{n}: {m.replace('_', ' ')}" for n, m in hybrid.modes.items()
+        )
         time_text.set_text(f"t = {times[-1]:.1f} s    {shown}")
 
     return fig, update, frames, steps_per_frame * dt

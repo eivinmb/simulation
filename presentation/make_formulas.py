@@ -31,8 +31,14 @@ u^{\star} \;=\; \arg\min_{u} \;\; & \lVert u - \hat{u} \rVert^{2} \\[2pt]
     ("10_mutualistic_term", r"h_{rt}(x) \;=\; -\,h_r(x_t)"),
     ("11_mounted", r"H_r \;=\; h_r(x) - h_r(x) \;=\; 0"),
     ("12_shared_row", r"\nabla h_r(x_r) \cdot u_r \;-\; \nabla h_r(x_t) \cdot u_t \;\ge\; -\gamma\, H_r"),
-    ("13_modes", r"q \;\in\; \{\, \mathrm{individual},\;\; \mathrm{rendezvous},\;\; \mathrm{carried} \,\}"),
-    ("14_mode_indexed", r"\dot{x}_i = f_{q,i}(x_i) + g_{q,i}(x_i)\,u_i, \qquad H_{q,i}(x)"),
+    ("13_modes", r"""q_v \in \{\, q_1, \; q_2, \; q_3 \,\}
+\qquad
+\begin{aligned}
+q_1 &: \;\text{individual task} \\
+q_2 &: \;\text{collaboration setup} \\
+q_3 &: \;\text{collaborative act}
+\end{aligned}"""),
+    ("14_mode_indexed", r"\dot{x}_{q_v,i} = f_{q_v,i}(x_i) + g_{q_v,i}(x_i)\, u_i, \qquad H_{q_v,i}(x)"),
     ("15_transition", r"\delta \;=\; \bigl(q,\; q',\; \mathrm{guard}\bigr)"),
     ("16_double_integrator", r"""\dot{x} = \begin{bmatrix} 0 & I \\ 0 & 0 \end{bmatrix} x
 + \begin{bmatrix} 0 \\ I \end{bmatrix} u, \qquad x = \begin{bmatrix} p \\ v \end{bmatrix}"""),
