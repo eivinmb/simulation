@@ -109,8 +109,15 @@ def composite_row(
     # row, two agents' inputs -- still one row, so still one multiplier.
     own_a, b = barrier_row(agent, tuning)
     gradient = np.zeros(BLOCK * len(agents))
-    mine = block(order[agent.name])
-    gradient[mine] = own_a
+
+    # g_{q,i} = 0 for a passenger. The paper indexes the dynamics on the mode
+    # in eq (10) and then never uses it, but this is what it is for: while
+    # carried, the rider does not actuate at all. Its motion is the carrier's,
+    # so its own barrier gradient multiplies the *carrier's* input, not its
+    # own. That one move is the whole difference between a rider and an agent
+    # being asked nicely to keep pace.
+    mine = block(order[spec["carried_by"] if "carried_by" in spec else agent.name])
+    gradient[mine] += own_a
 
     name = spec.get("certified_by")
     if name is None:
@@ -151,6 +158,27 @@ def step_all(
     )
     limits = np.concatenate([np.full(BLOCK, a.max_speed) for a in agents])
     rows = []
+    # Mounting is a jump, not a limit. The paper's pairwise CBF, eq (14), is
+    # defined as -h_r(x_t) only where x_r = x_t exactly and zero everywhere
+    # else, so the term means nothing at all until the two coincide. Freeze
+    # whatever offset the rendezvous happened to leave and the composite
+    # H_r = x_r^2 - x_t^2 turns negative the moment the pair crosses the
+    # midline, and the QP stops the carrier dead in the water.
+    #
+    # So the rider is reset onto the carrier when it mounts. That is the jump
+    # map of the hybrid system, and the paper does not mention having one.
+    by_name = {agent.name: agent for agent in agents}
+    for name, _, after in transitions:
+        entered = modes.get(after, {}).get(name, {})
+        if "carried_by" in entered:
+            by_name[name].x[:BLOCK] = by_name[entered["carried_by"]].position
+
+    riders = {
+        a.name: spec_for(modes, hybrid.modes, a.name)["carried_by"]
+        for a in agents
+        if "carried_by" in spec_for(modes, hybrid.modes, a.name)
+    }
+
     if simulation.get("enforce_safety", True):
         rows = [
             composite_row(
@@ -179,7 +207,11 @@ def step_all(
         velocity, feasible = np.clip(nominal, -limits, limits), True
 
     for i, agent in enumerate(agents):
-        agent.step(velocity[block(i)], dt)
+        # A passenger is integrated along its carrier's input. No snap to the
+        # carrier's position: whatever offset the pair mounted with is frozen,
+        # which is honest about the fact that mounting never made them equal.
+        source = order[riders[agent.name]] if agent.name in riders else i
+        agent.step(velocity[block(source)], dt)
     return feasible, transitions
 
 

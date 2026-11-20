@@ -37,7 +37,7 @@
     "individual_task": {},
     "collaboration_setup": {"turtle": {"goal": "hare"}},
     "collaborative_act": {
-      "hare":   {"certified_by": "turtle"},
+      "hare":   {"certified_by": "turtle", "carried_by": "turtle"},
       "turtle": {"goal": "hare.goal"}
     }
   },
