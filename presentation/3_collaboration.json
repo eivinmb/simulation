@@ -78,13 +78,13 @@
     {
       "from": "individual_task",
       "subject": "hare",
-      "guard": "blocked"
+      "guard": "imminent"
     },
     {
       "from": "individual_task",
       "subject": "turtle",
       "about": "hare",
-      "guard": "blocked"
+      "guard": "imminent"
     },
     {
       "from": "collaboration_setup",
@@ -104,13 +104,13 @@
     {
       "from": "collaborative_act",
       "subject": "hare",
-      "guard": "reachable"
+      "guard": "recovered"
     },
     {
       "from": "collaborative_act",
       "subject": "turtle",
       "about": "hare",
-      "guard": "reachable"
+      "guard": "recovered"
     }
   ],
   "environment": {

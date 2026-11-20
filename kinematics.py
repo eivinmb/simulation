@@ -7,7 +7,6 @@ import numpy.typing as npt
 Vector = npt.NDArray[np.float64]
 Matrix = npt.NDArray[np.float64]
 
-
 BLOCK = 2  # coordinates per agent, so the state [position, velocity] is 2*BLOCK
 
 
@@ -31,11 +30,11 @@ A_DOUBLE: Matrix = np.block([[ZERO, EYE], [ZERO, ZERO]])
 G_DOUBLE: Matrix = np.block([[ZERO], [EYE]])
 
 
-def kinematics_f(x: Vector) -> Vector:
+def f_single_integrator(x: Vector) -> Vector:
     return np.zeros_like(x, dtype=float)
 
 
-def kinematics_g(x: Vector) -> Matrix:
+def g_single_integrator(x: Vector) -> Matrix:
     return G_SINGLE
 
 

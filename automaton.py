@@ -4,7 +4,7 @@ from typing import Any
 import numpy as np
 
 from agent import Agent
-from kinematics import Vector
+from kinematics import BLOCK, Vector
 from setup import Setup
 
 SAMPLES = 32
@@ -21,16 +21,50 @@ DEFAULT_MODE = "individual_task"
 # else that guard reads. Plain JSON, so a plain dictionary.
 Transition = dict[str, Any]
 
-# A guard reads the subject, the partner it was given if it needs one, and its
-# own transition for thresholds. Every guard in the registry has this shape.
-Guard = Callable[[Agent, Agent | None, Transition], bool]
+# A guard reads the subject, the partner it was given if it needs one, its own
+# transition for thresholds, and the sampling period, because the paper's
+# conditions look one of those ahead. Every guard has this shape.
+Guard = Callable[[Agent, Agent | None, Transition, float], bool]
+
+
+def lookahead(subject: Agent, dt: float) -> float:
+    # The paper's event-triggered signal, eq (8) and (9): where the individual
+    # barrier lands one sampling period from now, along the input being
+    # applied right now.
+    #
+    #   h_i(x_i) + <grad h_i(x_i), f_i(x_i, u_i)> dt
+    #
+    # Only the position block of xdot reaches h, since h is a function of
+    # position alone. One step of warning and no more, which is the point:
+    # the agent carries out its own task until danger is a sample away.
+    rate = subject.f(subject.x) + subject.g(subject.x) @ subject.u
+    return subject.h() + float(subject.grad_h() @ rate[:BLOCK]) * dt
+
+
+def imminent(
+    subject: Agent, partner: Agent | None, spec: Transition, dt: float
+) -> bool:
+    # Figure 3, the q1 -> q2 trigger: this agent predicts it will be unsafe at
+    # the next sample, so it asks for help.
+    return lookahead(subject, dt) < 0.0
+
+
+def recovered(
+    subject: Agent, partner: Agent | None, spec: Transition, dt: float
+) -> bool:
+    # Figure 3, leaving q3: safe now, and not about to stop being. The paper
+    # writes h_i + min{0, <grad h_i, f_i> dt} >= 0, and the min is what makes
+    # moving away from danger count as merely safe instead of as credit.
+    return subject.h() >= 0.0 and lookahead(subject, dt) >= 0.0
 
 
 # A guard is a predicate on the continuous state that decides whether one
 # named transition fires. It is written against the agent's *geometric*
 # barrier, never against the composite H, because the mode is what decides
 # which H applies. Guarding on H would close the definition in a circle.
-def blocked(subject: Agent, partner: Agent | None, spec: Transition) -> bool:
+def blocked(
+    subject: Agent, partner: Agent | None, spec: Transition, dt: float
+) -> bool:
     # The straight line to the goal passes through somewhere the subject
     # cannot be. The goal itself has to be safe first, or the subject is not
     # blocked but doomed, and no carrier can help with that.
@@ -43,12 +77,14 @@ def blocked(subject: Agent, partner: Agent | None, spec: Transition) -> bool:
     )
 
 
-def reachable(subject: Agent, partner: Agent | None, spec: Transition) -> bool:
-    return not blocked(subject, partner, spec)
+def reachable(
+    subject: Agent, partner: Agent | None, spec: Transition, dt: float
+) -> bool:
+    return not blocked(subject, partner, spec, dt)
 
 
 def coincident(
-    subject: Agent, partner: Agent | None, spec: Transition
+    subject: Agent, partner: Agent | None, spec: Transition, dt: float
 ) -> bool:
     # Close enough to count as mounted. Squared on both sides: there is no
     # square root to be non-differentiable at zero, which is where the
@@ -64,9 +100,14 @@ def coincident(
 
 
 GUARDS: dict[str, Guard] = {
+    "imminent": imminent,
+    "recovered": recovered,
+    "coincident": coincident,
+    # Kept because they read the whole path to the goal rather than one step,
+    # which is a different and far more anticipatory question than the paper
+    # asks. Useful for showing what changes when the trigger changes.
     "blocked": blocked,
     "reachable": reachable,
-    "coincident": coincident,
 }
 
 
@@ -115,7 +156,9 @@ class Automaton:
             )
         return self.cycle[(self.cycle.index(mode) + 1) % len(self.cycle)]
 
-    def update(self, agents: list[Agent]) -> list[tuple[str, str, str]]:
+    def update(
+        self, agents: list[Agent], dt: float
+    ) -> list[tuple[str, str, str]]:
         # Transitions out of each agent's own current mode, first match wins
         # per agent, so the order in the setup file is the priority order. An
         # agent moves at most once per step; taking two would skip a mode
@@ -129,7 +172,7 @@ class Automaton:
                 continue
             about = by_name[spec["about"] if "about" in spec else name]
             partner = by_name.get(spec.get("with", ""))
-            if GUARDS[spec["guard"]](about, partner, spec):
+            if GUARDS[spec["guard"]](about, partner, spec, dt):
                 current = self.modes[name]
                 to = spec["to"] if "to" in spec else self.next_mode(current)
                 taken.append((name, current, to))

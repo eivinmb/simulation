@@ -34,6 +34,11 @@ class Agent:
             )
         )
 
+        # The input most recently applied. The paper's event-triggered signal,
+        # eq (9), is evaluated along u_i(k) -- the input running right now, not
+        # the one about to be chosen -- so a guard has to be able to ask for it.
+        self.u = np.zeros(BLOCK)
+
     @property
     def position(self) -> Vector:
         return self.x[:BLOCK]
@@ -45,24 +50,29 @@ class Agent:
     # The input comes in from the outside every step. Nothing stale can be
     # left lying on the agent.
     def step(self, u: Vector, dt: float) -> None:
+        self.u = u
         xdot = self.f(self.x) + self.g(self.x) @ u
         self.x = self.x + xdot * dt
-        if self.model != "double_integrator":
-            # Here the input *is* the velocity, so the velocity slot is not a
-            # state. Write it anyway, so that reading it tells the truth
-            # instead of returning whatever it was initialised with.
-            self.x[BLOCK:] = u
+
 
     # The dynamics themselves stay in kinematics.py as plain functions.
     def f(self, x : Vector) -> Vector:
-        if self.model == "double_integrator":
-            return kinematics.f_double_integrator(x)
-        return kinematics.kinematics_f(x)
+        match self.model:
+            case "double_integrator":
+                return kinematics.f_double_integrator(x)
+            case "single_integrator":
+                return kinematics.f_single_integrator(x)
+            case _:
+                raise ValueError(f"Unknown model: {self.model}")
 
     def g(self, x : Vector) -> Matrix:
-        if self.model == "double_integrator":
-            return kinematics.g_double_integrator(x)
-        return kinematics.kinematics_g(x)
+        match self.model:
+            case "double_integrator":
+                return kinematics.g_double_integrator(x)
+            case "single_integrator":
+                return kinematics.g_single_integrator(x)
+            case _:
+                raise ValueError(f"Unknown model: {self.model}")
 
     # The barrier is bound to the environment when the agent is loaded, so
     # the agent only has to supply its own position.

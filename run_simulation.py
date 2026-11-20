@@ -137,7 +137,7 @@ def step_all(
     # move. Stepping one agent before filtering the next lets the second see a
     # state that does not exist yet -- harmless while they are independent,
     # wrong the moment a row spans both of them.
-    transitions = hybrid.update(agents)
+    transitions = hybrid.update(agents, dt)
     modes = setup_data.get("modes", {})
     simulation = setup_data["simulation"]
     order = {agent.name: i for i, agent in enumerate(agents)}

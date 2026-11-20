@@ -43,14 +43,14 @@
   },
 
   "transitions": [
-    {"from": "individual_task", "subject": "hare",   "guard": "blocked"},
-    {"from": "individual_task", "subject": "turtle", "about": "hare", "guard": "blocked"},
+    {"from": "individual_task", "subject": "hare",   "guard": "imminent"},
+    {"from": "individual_task", "subject": "turtle", "about": "hare", "guard": "imminent"},
 
     {"from": "collaboration_setup", "subject": "hare",   "with": "turtle", "guard": "coincident", "distance": 0.1},
     {"from": "collaboration_setup", "subject": "turtle", "about": "hare", "with": "turtle", "guard": "coincident", "distance": 0.1},
 
-    {"from": "collaborative_act",    "subject": "hare",   "guard": "reachable"},
-    {"from": "collaborative_act",    "subject": "turtle", "about": "hare", "guard": "reachable"}
+    {"from": "collaborative_act", "subject": "hare",   "guard": "recovered"},
+    {"from": "collaborative_act", "subject": "turtle", "about": "hare", "guard": "recovered"}
   ],
 
   "environment": {
