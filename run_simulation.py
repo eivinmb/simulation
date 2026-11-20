@@ -58,16 +58,9 @@ def nominal_input(agent: Agent, tuning: Setup, target: Vector) -> Vector:
     return command
 
 
-def barrier_row(agent: Agent, tuning: Setup) -> tuple[Vector, float]:
-    # The CBF condition reduced to one row, a . u >= b.
-    gamma = float(tuning["gamma"])
-    if agent.model != "double_integrator":
-        # hdot = grad(h) . u, so the input is already in the first derivative.
-        return agent.grad_h(), -gamma * agent.h()
-
-    # With a double integrator hdot = grad(h) . v carries no input at all:
-    # L_g h = 0, and no choice of u can satisfy the first-order condition when
-    # it bites. The standard answer is to differentiate once more. Taking
+def second_order_row(agent: Agent, tuning: Setup) -> tuple[Vector, float]:
+    # Nothing's input reaches h in one derivative, so h is not a CBF here and
+    # the condition has to be differentiated once more. Taking
     #
     #   psi = hdot + gamma * h
     #
@@ -79,6 +72,7 @@ def barrier_row(agent: Agent, tuning: Setup) -> tuple[Vector, float]:
     # {h >= 0} but the smaller set where psi >= 0 as well, so an agent heading
     # for the boundary has to start braking well before it, and how early is
     # set by gamma rather than by anything physical.
+    gamma = float(tuning["gamma"])
     gradient, velocity = agent.grad_h(), agent.velocity
     h_dot = float(gradient @ velocity)
     psi = h_dot + gamma * agent.h()
@@ -97,41 +91,75 @@ def composite_row(
     order: dict[str, int],
     spec: Setup,
     tuning: Setup,
-) -> tuple[Vector, float]:
-    # H_i = h_i + sum_j h_ij, the paper's compositional barrier. Addition, with
-    # zero as the identity: safety is non-negativity, so an agent with nothing
-    # to add keeps its own barrier and needs no special case written for it.
+) -> tuple[Vector, float, float]:
+    # The CBF condition as one row over the stacked input, plus the value of
+    # the composite barrier itself.
     #
-    # The agent's own row comes from barrier_row and is whatever order its
-    # model needs. The collaborative term is added on top, and its gradient
-    # lands on the *partner's* block, because h_ij depends on the partner's
-    # position and with g = I that is the partner's velocity. One barrier, one
-    # row, two agents' inputs -- still one row, so still one multiplier.
-    own_a, b = barrier_row(agent, tuning)
-    gradient = np.zeros(BLOCK * len(agents))
+    # It is built in two steps that know nothing about each other. The first
+    # is geometry: where does H point, with respect to each agent's position.
+    # The second is dynamics: what can each agent actually do about that,
+    # given its own f and g. Collapsing the two is what made the old version
+    # assume every agent was a single integrator without ever saying so.
+    gamma = float(tuning["gamma"])
 
-    # g_{q,i} = 0 for a passenger. The paper indexes the dynamics on the mode
-    # in eq (10) and then never uses it, but this is what it is for: while
-    # carried, the rider does not actuate at all. Its motion is the carrier's,
-    # so its own barrier gradient multiplies the *carrier's* input, not its
-    # own. That one move is the whole difference between a rider and an agent
-    # being asked nicely to keep pace.
-    mine = block(order[spec["carried_by"] if "carried_by" in spec else agent.name])
-    gradient[mine] += own_a
+    # Step 1, geometry. H is a function of where things are, never of how fast
+    # they are going, so every term lands on somebody's position.
+    #
+    # H_i = h_i + sum_j h_ij, the paper's compositional barrier. Addition,
+    # with zero as the identity: safety is non-negativity, so an agent with
+    # nothing to add keeps its own barrier and needs no special case.
+    value = agent.h()
+    wrt = {other.name: np.zeros(BLOCK) for other in agents}
+
+    # A passenger does not actuate: g_{q,i} = 0, and its motion is its
+    # carrier's. So its own barrier gradient is attributed to the carrier,
+    # and step 2 routes it through the carrier's dynamics.
+    mover = spec["carried_by"] if "carried_by" in spec else agent.name
+    wrt[mover] += agent.grad_h()
 
     name = spec.get("certified_by")
-    if name is None:
-        return gradient, b
+    if name is not None:
+        term, grad_rider, grad_carrier = certified_by(agent, agents[order[name]])
+        value += term
+        wrt[mover] += grad_rider
+        wrt[name] += grad_carrier
 
-    if agent.model != "single_integrator":
+    # Step 2, dynamics. Each agent turns its own dH/dp into a row block and a
+    # drift term through its own f and g. No model is named here: g decides
+    # whether an input reaches the barrier at all, and f carries whatever
+    # moves it regardless of the input.
+    #
+    #   row_j = dH/dp_j . g_j|position      drift += dH/dp_j . f_j|position
+    #
+    # A single integrator has g|position = I and f|position = 0, so the whole
+    # gradient lands on its input. A double integrator has them the other way
+    # round, so it contributes drift and no row at all: its acceleration
+    # cannot move its position this instant, but the velocity it already
+    # carries is moving the barrier right now.
+    row = np.zeros(BLOCK * len(agents))
+    drift = 0.0
+    for other in agents:
+        gradient = wrt[other.name]
+        drift += float(gradient @ other.f(other.x)[:BLOCK])
+        row[block(order[other.name])] = gradient @ other.g(other.x)[:BLOCK, :]
+
+    if np.any(row) or not any(np.any(g) for g in wrt.values()):
+        # Either an input reaches the barrier, or there is no barrier to
+        # reach: the identity CBF h = 0 has no gradient and constrains
+        # nothing, which is precisely why it is in the formalism.
+        return row, -gamma * value - drift, value
+
+    # A real barrier that no input reaches. Relative degree two.
+    if name is not None:
         raise NotImplementedError(
-            "the collaborative term is written in first order, so it is "
-            f"single-integrator only for now, and {agent.name} is not."
+            "the second-order condition is derived for an agent's own "
+            f"barrier, not for a composite one, and {agent.name} has both. "
+            "The cross terms v' hess(h) v for each agent have to be worked "
+            "out before this case can run."
         )
-    term, grad_rider, grad_carrier = certified_by(agent, agents[order[name]])
-    gradient[mine] += grad_rider
-    gradient[block(order[name])] += grad_carrier
-    return gradient, b - float(tuning["gamma"]) * term
+    own_a, b = second_order_row(agent, tuning)
+    row[block(order[mover])] = own_a
+    return row, b, value
 
 
 def step_all(
@@ -207,11 +235,14 @@ def step_all(
         velocity, feasible = np.clip(nominal, -limits, limits), True
 
     for i, agent in enumerate(agents):
-        # A passenger is integrated along its carrier's input. No snap to the
-        # carrier's position: whatever offset the pair mounted with is frozen,
-        # which is honest about the fact that mounting never made them equal.
-        source = order[riders[agent.name]] if agent.name in riders else i
-        agent.step(velocity[block(source)], dt)
+        agent.step(velocity[block(i)], dt)
+
+    # A passenger's position is its carrier's, which is what being carried
+    # means. Done after the step and against the carrier's *position* rather
+    # than its input, so it holds whatever model the carrier has: copying the
+    # input would only mean "same velocity" for a single integrator.
+    for name, carrier in riders.items():
+        by_name[name].x[:BLOCK] = by_name[carrier].position
     return feasible, transitions
 
 

@@ -182,22 +182,11 @@ class Automaton:
 
 
 def make_automaton(setup_data: Setup, agents: list[Agent]) -> Automaton:
-    # Single integrator only, for now, and deliberately loudly so.
-    #
-    # Nothing in the automaton itself cares about the model: modes, guards and
-    # transitions are the discrete layer and know nothing of f and g. What is
-    # missing is everything below. Once a mode also chooses f_q and g_q, or
-    # carries a collaborative term, the barrier row has to be built per mode,
-    # and with a double integrator that row is a second-order condition whose
-    # cross terms have to be worked out. Until then this would run and quietly
-    # mean nothing, which is worse than refusing.
+    # Nothing here cares about the dynamics model. Modes, guards and
+    # transitions are the discrete layer and know nothing of f and g, and the
+    # barrier row now reads both off each agent, so no model has to be
+    # refused at the door.
     transitions = setup_data.get("transitions", [])
-    others = [a.name for a in agents if a.model != "single_integrator"]
-    if transitions and others:
-        raise NotImplementedError(
-            f"the automaton is single-integrator only for now, and {others} "
-            "are not. Drop the transitions, or switch the model back."
-        )
     # The head of the cycle is where the ring starts, which is the individual
     # task, which is where every agent begins. "initial_mode" overrides it
     # with one name for everybody or a name per agent, but it rarely should:

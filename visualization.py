@@ -61,8 +61,7 @@ def make_scene(
         modes = setup_data.get("modes", {})
         spec = spec_for(modes, hybrid.modes, agent.name)
         tuning = tuning_for(simulation, agent.model)
-        gamma = float(tuning["gamma"])
-        return -composite_row(agent, agents, order, spec, tuning)[1] / gamma
+        return composite_row(agent, agents, order, spec, tuning)[2]
 
     dt = simulation["dt"]
     fps = simulation["fps"]
