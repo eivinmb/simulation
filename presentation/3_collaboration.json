@@ -54,18 +54,18 @@
     "unsafe_in": []
   },
   "cycle": [
-    "individual",
-    "rendezvous",
-    "carried"
+    "individual_task",
+    "collaboration_setup",
+    "collaborative_act"
   ],
   "modes": {
-    "individual": {},
-    "rendezvous": {
+    "individual_task": {},
+    "collaboration_setup": {
       "turtle": {
         "goal": "hare"
       }
     },
-    "carried": {
+    "collaborative_act": {
       "hare": {
         "certified_by": "turtle"
       },
@@ -76,25 +76,25 @@
   },
   "transitions": [
     {
-      "from": "individual",
+      "from": "individual_task",
       "subject": "hare",
       "guard": "blocked"
     },
     {
-      "from": "individual",
+      "from": "individual_task",
       "subject": "turtle",
       "about": "hare",
       "guard": "blocked"
     },
     {
-      "from": "rendezvous",
+      "from": "collaboration_setup",
       "subject": "hare",
       "with": "turtle",
       "guard": "coincident",
       "distance": 0.1
     },
     {
-      "from": "rendezvous",
+      "from": "collaboration_setup",
       "subject": "turtle",
       "about": "hare",
       "with": "turtle",
@@ -102,12 +102,12 @@
       "distance": 0.1
     },
     {
-      "from": "carried",
+      "from": "collaborative_act",
       "subject": "hare",
       "guard": "reachable"
     },
     {
-      "from": "carried",
+      "from": "collaborative_act",
       "subject": "turtle",
       "about": "hare",
       "guard": "reachable"
