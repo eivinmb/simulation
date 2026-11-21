@@ -12,7 +12,7 @@
   
   "agents": ["hare", "turtle"],
   "hare": {
-    "model": "single_integrator",
+    "model": "double_integrator",
     "initial_position": [5, 0],
     "initial_velocity": [0, 0],
     "goal_position": [-5, 0],
@@ -21,7 +21,7 @@
   },
 
   "turtle": {
-    "model": "single_integrator",
+    "model": "double_integrator",
     "initial_position": [-5, -2],
     "initial_velocity": [0, 0],
     "goal_position": [5, -2],
@@ -43,14 +43,14 @@
   },
 
   "transitions": [
-    {"from": "individual_task", "subject": "hare",   "guard": "imminent"},
-    {"from": "individual_task", "subject": "turtle", "about": "hare", "guard": "imminent"},
+    {"from": "individual_task", "subject": "hare",   "guard": "stalled"},
+    {"from": "individual_task", "subject": "turtle", "about": "hare", "guard": "stalled"},
 
     {"from": "collaboration_setup", "subject": "hare",   "with": "turtle", "guard": "coincident", "distance": 0.1},
     {"from": "collaboration_setup", "subject": "turtle", "about": "hare", "with": "turtle", "guard": "coincident", "distance": 0.1},
 
-    {"from": "collaborative_act", "subject": "hare",   "guard": "recovered"},
-    {"from": "collaborative_act", "subject": "turtle", "about": "hare", "guard": "recovered"}
+    {"from": "collaborative_act", "subject": "hare",   "guard": "recovered", "after": 0.1},
+    {"from": "collaborative_act", "subject": "turtle", "about": "hare", "guard": "recovered", "after": 0.1}
   ],
 
   "environment": {

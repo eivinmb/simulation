@@ -191,13 +191,22 @@ def step_all(
     # H_r = x_r^2 - x_t^2 turns negative the moment the pair crosses the
     # midline, and the QP stops the carrier dead in the water.
     #
-    # So the rider is reset onto the carrier when it mounts. That is the jump
-    # map of the hybrid system, and the paper does not mention having one.
+    # So the pair is made to coincide when it mounts. That is the jump map of
+    # the hybrid system, and the paper does not mention having one.
+    #
+    # The carrier moves to the rider, not the other way round. The rider is
+    # the one that is stuck, and it is stuck at a place that means something:
+    # its own boundary, h = 0. Moving it to wherever the carrier happened to
+    # stop would shift it off that boundary by the mount tolerance -- in the
+    # wrong direction if the carrier approached from the safe side, which
+    # hands the pair a margin it did not earn and makes the exit guard true
+    # the instant the mode is entered.
     by_name = {agent.name: agent for agent in agents}
     for name, _, after in transitions:
         entered = modes.get(after, {}).get(name, {})
         if "carried_by" in entered:
-            by_name[name].x[:BLOCK] = by_name[entered["carried_by"]].position
+            carrier = by_name[entered["carried_by"]]
+            carrier.x[:BLOCK] = by_name[name].position
 
     riders = {
         a.name: spec_for(modes, hybrid.modes, a.name)["carried_by"]

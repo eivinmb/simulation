@@ -99,7 +99,35 @@ def coincident(
     return float(offset @ offset) <= spec.get("distance", 0.1) ** 2
 
 
+def stalled(
+    subject: Agent, partner: Agent | None, spec: Transition, dt: float
+) -> bool:
+    # The agent has stopped moving, is sitting on its own barrier, and is not
+    # where it wanted to go. That is being stuck, and it is a different
+    # question from the one eq (9) asks.
+    #
+    # Eq (9) predicts a violation one sample ahead, which only ever happens to
+    # an agent that runs at the boundary without slowing down -- relative
+    # degree one, where the filter has to stop it dead. Give the same agent a
+    # second-order condition and it brakes smoothly to rest exactly at h = 0,
+    # violates nothing, predicts nothing, and waits there forever.
+    #
+    # Figure 6(a) in the paper describes the rabbit as "stuck at the boundary
+    # of the land subdomain". This is that sentence. It holds whatever the
+    # relative degree, because it reads the motion that actually happened
+    # rather than the motion the barrier was about to forbid.
+    rate = subject.f(subject.x) + subject.g(subject.x) @ subject.u
+    moving = float(np.linalg.norm(rate[:BLOCK]))
+    remaining = float(np.linalg.norm(subject.goal_position - subject.position))
+    return (
+        moving <= spec.get("speed", 0.05)
+        and remaining > spec.get("tolerance", 0.1)
+        and subject.h() <= spec.get("margin", 1e-3)
+    )
+
+
 GUARDS: dict[str, Guard] = {
+    "stalled": stalled,
     "imminent": imminent,
     "recovered": recovered,
     "coincident": coincident,
@@ -141,6 +169,16 @@ class Automaton:
         self.transitions = transitions
         self.cycle = cycle
 
+        # How long each agent has been in its current mode. A transition may
+        # ask for a minimum with "after", which is the dwell time every
+        # hybrid system needs and this paper never mentions.
+        #
+        # Without one, a mode whose exit guard already holds at the moment of
+        # entry is left on the very next step. That is not hypothetical: a
+        # rider that brakes to rest exactly on its own boundary mounts at
+        # h = 0, and "safe now and not getting worse" is true immediately.
+        self.since = {name: 0.0 for name in modes}
+
     def next_mode(self, mode: str) -> str:
         # Figure 2 in the paper is a ring: individual task -> collaboration
         # setup -> collaborative act -> individual task. Declaring the ring
@@ -166,9 +204,13 @@ class Automaton:
         by_name = {agent.name: agent for agent in agents}
         taken: list[tuple[str, str, str]] = []
         moved: set[str] = set()
+        for name in self.since:
+            self.since[name] += dt
         for spec in self.transitions:
             name = spec["subject"]
             if name in moved or spec["from"] != self.modes[name]:
+                continue
+            if self.since[name] < spec.get("after", 0.0):
                 continue
             about = by_name[spec["about"] if "about" in spec else name]
             partner = by_name.get(spec.get("with", ""))
@@ -177,6 +219,7 @@ class Automaton:
                 to = spec["to"] if "to" in spec else self.next_mode(current)
                 taken.append((name, current, to))
                 self.modes[name] = to
+                self.since[name] = 0.0
                 moved.add(name)
         return taken
 
