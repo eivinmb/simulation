@@ -221,3 +221,6 @@ __marimo__/
 
 # Rendered simulation videos
 *.mp4
+
+#MacOSs
+.DS_Store
