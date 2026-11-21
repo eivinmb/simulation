@@ -3,6 +3,7 @@ import numpy.typing as npt
 
 import kinematics
 from barriers import Barrier
+from hocbf import Row
 from kinematics import BLOCK, Matrix, Vector
 
 
@@ -16,12 +17,18 @@ class Agent:
         goal_position: npt.ArrayLike,
         max_speed: float,
         barrier: Barrier,
+        row: Row | None = None,
     ) -> None:
         self.name = name
         self.model = model
         self.goal_position = np.array(goal_position, dtype=float)
         self.max_speed = max_speed
-        self._h, self._grad_h, self._hess_h = barrier
+        self._h, self._grad_h = barrier
+
+        # The CBF condition as a row, derived symbolically at load by
+        # iterating Lie derivatives until the input appears. None when there
+        # is no single barrier expression to differentiate.
+        self._row = row
 
         # One state vector, laid out as [position, velocity] in both models, so
         # that f and g are plain constant matrices. position and velocity below
@@ -91,10 +98,16 @@ class Agent:
     def grad_h(self) -> Vector:
         return self._grad_h(self.position)
 
-    # Needed only by the second-order condition, where the input reaches h
-    # through the drift instead of directly.
-    def hess_h(self) -> Matrix:
-        return self._hess_h(self.position)
+    # The condition a . u >= b at the current state, at whatever relative
+    # degree this agent's dynamics give the barrier. One gain per level of
+    # differentiation, plus one for the condition itself.
+    def own_row(self, gains: list[float]) -> tuple[Vector, float]:
+        if self._row is None:
+            raise NotImplementedError(
+                f"{self.name} has no symbolic barrier row. One is built only "
+                "for an agent with exactly one unsafe region."
+            )
+        return self._row(self.x, gains)
 
     def __repr__(self) -> str:
         return f"Agent({self.name}, position={self.position})"

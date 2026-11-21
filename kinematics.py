@@ -29,6 +29,15 @@ G_SINGLE: Matrix = np.block([[EYE], [ZERO]])
 A_DOUBLE: Matrix = np.block([[ZERO, EYE], [ZERO, ZERO]])
 G_DOUBLE: Matrix = np.block([[ZERO], [EYE]])
 
+A_SINGLE: Matrix = np.zeros((2 * BLOCK, 2 * BLOCK))
+
+# The same two models as plain matrices, for anything that has to
+# differentiate through them symbolically instead of evaluating them.
+MATRICES: dict[str, tuple[Matrix, Matrix]] = {
+    "single_integrator": (A_SINGLE, G_SINGLE),
+    "double_integrator": (A_DOUBLE, G_DOUBLE),
+}
+
 
 def f_single_integrator(x: Vector) -> Vector:
     return np.zeros_like(x, dtype=float)

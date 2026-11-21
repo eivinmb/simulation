@@ -5,6 +5,7 @@ import numpy as np
 from agent import Agent
 from automaton import Automaton, make_automaton, spec_for, targets
 from collaboration import certified_by
+from hocbf import MAX_DEGREE
 from kinematics import BLOCK, Matrix, Vector
 from qp import qp
 from setup import Setup, initialize_simulation
@@ -58,27 +59,24 @@ def nominal_input(agent: Agent, tuning: Setup, target: Vector) -> Vector:
     return command
 
 
-def second_order_row(agent: Agent, tuning: Setup) -> tuple[Vector, float]:
-    # Nothing's input reaches h in one derivative, so h is not a CBF here and
-    # the condition has to be differentiated once more. Taking
+def higher_order_row(agent: Agent, tuning: Setup) -> tuple[Vector, float]:
+    # No input reaches h in one derivative, so h is not a CBF for these
+    # dynamics and the condition has to be differentiated further. The
+    # iteration lives in hocbf.py and follows the derivation exactly:
     #
-    #   psi = hdot + gamma * h
+    #   B_0 = h,    B_{k+1} = L_f B_k + gamma_k B_k    while L_g B_k = 0
     #
-    # as the barrier, the condition psidot >= -gamma2 * psi does contain u:
-    #
-    #   grad(h) . u  >=  -gamma2 * psi - v' H v - gamma * grad(h) . v
+    # stopping at the first level where the input appears. Nothing is
+    # assembled by hand here, and no Hessian: sympy differentiates, and the
+    # relative degree is whatever the iteration counted.
     #
     # Worth being clear about the price. The set this certifies is no longer
-    # {h >= 0} but the smaller set where psi >= 0 as well, so an agent heading
-    # for the boundary has to start braking well before it, and how early is
-    # set by gamma rather than by anything physical.
+    # {h >= 0} but the smaller set where every B_k >= 0 as well, so an agent
+    # heading for the boundary has to start braking well before it, and how
+    # early is set by the gains rather than by anything physical.
     gamma = float(tuning["gamma"])
-    gradient, velocity = agent.grad_h(), agent.velocity
-    h_dot = float(gradient @ velocity)
-    psi = h_dot + gamma * agent.h()
-    curvature = float(velocity @ agent.hess_h() @ velocity)
     gamma2 = setting(tuning, "gamma2", gamma)
-    return gradient, -gamma2 * psi - curvature - gamma * h_dot
+    return agent.own_row([gamma] + [gamma2] * MAX_DEGREE)
 
 
 def block(index: int) -> slice:
@@ -157,7 +155,7 @@ def composite_row(
             "The cross terms v' hess(h) v for each agent have to be worked "
             "out before this case can run."
         )
-    own_a, b = second_order_row(agent, tuning)
+    own_a, b = higher_order_row(agent, tuning)
     row[block(order[mover])] = own_a
     return row, b, value
 

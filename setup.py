@@ -2,7 +2,9 @@ import json
 from typing import Any
 
 from agent import Agent
-from barriers import make_barrier
+from barriers import make_barrier, region_expression
+from hocbf import SYMBOLS, Row, make_row
+from kinematics import MATRICES
 
 # The parsed setup file, handed around whole: run parameters, agents, modes,
 # transitions and environment all live in it, so nothing downstream needs a
@@ -14,6 +16,24 @@ def read_setup_file(setup_file: str) -> Setup:
     with open(setup_file, "r") as f:
         setup_data = json.load(f)
     return setup_data
+
+
+def make_agent_row(spec: Setup, environment: Setup) -> Row | None:
+    # The CBF condition for this agent, derived symbolically from its own
+    # barrier and its own f and g. Relative degree is discovered by the
+    # iteration rather than decided by the model, so one call covers both.
+    #
+    # Only for exactly one unsafe region. A minimum of several is not smooth,
+    # and differentiating it symbolically would produce a Piecewise that
+    # claims more than the active-region subgradient the first-order path
+    # actually uses. No regions means the identity barrier, which never needs
+    # a row at all.
+    unsafe_in = spec["unsafe_in"]
+    if len(unsafe_in) != 1:
+        return None
+    drift, input_matrix = MATRICES[spec["model"]]
+    expression = region_expression(unsafe_in[0], environment, SYMBOLS[:2])
+    return make_row(expression, drift, input_matrix)[1]
 
 
 def load_agents(setup_data: Setup) -> list[Agent]:
@@ -32,6 +52,7 @@ def load_agents(setup_data: Setup) -> list[Agent]:
                 goal_position=spec["goal_position"],
                 max_speed=spec["max_speed"],
                 barrier=make_barrier(spec["unsafe_in"], environment),
+                row=make_agent_row(spec, environment),
             )
         )
     return agents
