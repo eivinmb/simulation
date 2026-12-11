@@ -1,0 +1,61 @@
+{
+  "title": "Ground-amphibious robots",
+  "simulation": {
+    "dt": 0.01,
+    "duration": 30.0,
+    "fps": 30,
+    "gain": 1.0,
+    "gamma": 100.0,
+    "show_barriers": true,
+    "double_integrator": {"gamma": 2.0, "gamma2": 2.0, "damping": 2.0}
+  },
+  
+  "agents": ["hare", "turtle"],
+  "hare": {
+    "model": "double_integrator",
+    "initial_position": [5, 0],
+    "initial_velocity": [0, 0],
+    "goal_position": [-5, 0],
+    "max_speed": 3,
+    "unsafe_in": ["water"]
+  },
+
+  "turtle": {
+    "model": "double_integrator",
+    "initial_position": [-5, -2],
+    "initial_velocity": [0, 0],
+    "goal_position": [5, -2],
+    "max_speed": 2,
+    "unsafe_in": []
+  },
+
+  "collaborations": [
+  {"rider": "hare", "carrier": "turtle", "mount_radius": 0.5}],
+
+  "cycle": ["individual_task", "collaboration_setup", "collaborative_act"],
+  "modes": {
+    "individual_task": {},
+    "collaboration_setup": {"turtle": {"goal": "hare"}},
+    "collaborative_act": {
+      "hare":   {"certified_by": "turtle", "carried_by": "turtle"},
+      "turtle": {"goal": "hare.goal"}
+    }
+  },
+
+  "transitions": [
+    {"from": "individual_task", "subject": "hare",   "guard": "stalled"},
+    {"from": "individual_task", "subject": "turtle", "about": "hare", "guard": "stalled"},
+
+    {"from": "collaboration_setup", "subject": "hare",   "with": "turtle", "guard": "coincident", "distance": 0.1},
+    {"from": "collaboration_setup", "subject": "turtle", "about": "hare", "with": "turtle", "guard": "coincident", "distance": 0.1},
+
+    {"from": "collaborative_act", "subject": "hare",   "guard": "recovered", "after": 0.1},
+    {"from": "collaborative_act", "subject": "turtle", "about": "hare", "guard": "recovered", "after": 0.1}
+  ],
+
+  "environment": {
+    "default": "ground",
+    "water": {"shape": "strip", "axis": "x", "center": 0, "width": 4, "color": "tab:blue"}
+  }
+}
+
