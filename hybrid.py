@@ -148,6 +148,33 @@ def plot(history):
     fig.savefig(output)
 
 
+def plot_hybrid_paths(history):
+    """Paths of both robots, coloured by the mode they were driven in."""
+    colors = {1: "tab:gray", 2: "tab:orange", 3: "black"}
+    names = {1: "$q=1$", 2: "$q=2$", 3: "$q=3$"}
+    fig, axes = plt.subplots(1, 2, figsize=(6.4, 2.8), sharey=True)
+    for ax, block, title, goal in ((axes[0], R, "Rabbit", goal_r), (axes[1], T, "Turtle", goal_t)):
+        ax.axvspan(CENTER - HALF_WIDTH, CENTER + HALF_WIDTH, color="tab:blue", alpha=0.15)
+        labelled = set()
+        # one segment per jump counter j, so nothing is drawn across a jump
+        for j in sorted({row[1] for row in history}):
+            segment = [row for row in history if row[1] == j]
+            q = segment[0][2]
+            path = np.array([row[3][block] for row in segment])
+            ax.plot(*path.T, color=colors[q], lw=2, label=None if q in labelled else names[q])
+            labelled.add(q)
+        ax.plot(*history[0][3][block], "o", color="black")
+        ax.plot(*goal, "*", color="black", ms=11)
+        ax.set_title(title, fontsize=10)
+        ax.set_xlabel("$x$")
+        ax.set_ylim(-2.5, 0.5)
+    axes[0].set_ylabel("$y$")
+    handles, labels = axes[1].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=3, fontsize=8, frameon=False)
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    fig.savefig(HERE.parent / "Images" / "hybrid_paths.pdf")
+
+
 if __name__ == "__main__":
     history, jumps, infeasible = simulate()
     for t, j, q in jumps:
@@ -156,3 +183,4 @@ if __name__ == "__main__":
     print(f"rabbit ends at {end[R].round(3)}, turtle at {end[T].round(3)}")
     print(f"max B = {max(row[4] for row in history):.2e}, infeasible steps: {infeasible}")
     plot(history)
+    plot_hybrid_paths(history)
