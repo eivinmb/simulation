@@ -1,6 +1,6 @@
 import numpy as np
 
-from kinematics import Vector
+Vector = np.ndarray
 
 
 def qp(
