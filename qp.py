@@ -37,11 +37,13 @@ def qp(
     # Saturating every component in the direction that helps is the most the
     # constraint can ever be pushed. If that is not enough, nothing is, and
     # there is no safe action at all. This is also what catches grad_h = 0,
-    # where the row loses all contact with the input.
-    if np.sum(np.abs(a) * max_speed) < b:
+    # where the row loses all contact with the input. The tolerance is for a
+    # carried pair, whose row is exactly zero and whose b is then a sum of
+    # terms that cancel only up to rounding.
+    if np.sum(np.abs(a) * max_speed) + 1e-9 < b:
         return np.clip(u_hat, -max_speed, max_speed), False
 
-    if reached(0.0) >= b:
+    if reached(0.0) + 1e-9 >= b:
         # The nominal input already satisfies the row: the filter is inactive.
         return np.clip(u_hat, -max_speed, max_speed), True
 
