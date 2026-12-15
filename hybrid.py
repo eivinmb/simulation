@@ -36,7 +36,7 @@ tuning = {**sim, **sim.get(hare["model"], {})}  # the model's own block wins
 GAIN, GAMMA = tuning["gain"], tuning["gamma"]
 GAMMA2 = tuning.get("gamma2", GAMMA)  # second class-K gain, double integrator only
 DAMPING = tuning.get("damping", 2.0 * np.sqrt(GAIN))  # critical damping
-DELTA = 0.05  # hysteresis margin in D_3
+DELTA = 0.0  # no hysteresis margin in D_3
 EPS = 0.1  # distance at which the robots count as together
 
 goal_r = np.array(hare["goal_position"], float)
