@@ -208,7 +208,7 @@ def simulate():
 
 def plot(history):
     t = [row[0] for row in history]
-    fig, (top, bottom) = plt.subplots(2, 1, figsize=(6.4, 3.6), sharex=True)
+    fig, (top, bottom) = plt.subplots(2, 1, figsize=(3.2, 2.8), sharex=True)
     top.plot(t, [row[4] for row in history], color="black")
     top.axhline(0.0, color="tab:red", lw=0.8, ls="--")
     top.set_ylabel("$H_r(x,q_r)$")
@@ -228,7 +228,7 @@ def plot_paths(history):
     """Paths of both robots, coloured by the mode each was in."""
     colors = {1: "tab:gray", 2: "tab:orange", 3: "black"}
     names = {1: "$q_i=1$", 2: "$q_i=2$", 3: "$q_i=3$"}
-    fig, axes = plt.subplots(1, 2, figsize=(6.4, 2.8), sharey=True)
+    fig, axes = plt.subplots(2, 1, figsize=(3.2, 2.8), sharex=True)
     for ax, key, block, title, goal in (
         (axes[0], "r", R, "Rabbit", goal_r),
         (axes[1], "t", T, "Turtle", goal_t),
@@ -245,9 +245,9 @@ def plot_paths(history):
         ax.plot(*history[0][3][block], "o", color="black")
         ax.plot(*goal, "*", color="black", ms=11)
         ax.set_title(title, fontsize=10)
-        ax.set_xlabel("$x$")
+        ax.set_ylabel("$y$")
         ax.set_ylim(-2.5, 0.5)
-    axes[0].set_ylabel("$y$")
+    axes[1].set_xlabel("$x$")
     handles, labels = axes[1].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=3, fontsize=8, frameon=False)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
